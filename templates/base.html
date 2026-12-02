@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('epics_theme_v2');
+        if (!savedTheme) {
+          savedTheme = 'dark';
+          localStorage.setItem('epics_theme_v2', 'dark');
+          localStorage.setItem('epics_theme', 'dark');
+        }
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      } catch (e) {}
+    })();
+  </script>
+  <title>{% block title %}MITS SIS{% endblock %} | Academic Information System</title>
+
+  <!-- Google Fonts: Space Grotesk, Outfit, Plus Jakarta Sans, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap 5 CSS & Icons CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+  <!-- DataTables Bootstrap 5 CSS CDN -->
+  <link href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+
+  <!-- SweetAlert2 Dark Glass Theme CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.10.5/dist/sweetalert2.min.css" rel="stylesheet">
+
+  <!-- AOS Animation CSS CDN -->
+  <link href="https://unpkg.com/aos@2.3.4/dist/aos.css" rel="stylesheet">
+
+  <!-- Custom 3D Glassmorphic Stylesheet -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/glass3d.css') }}">
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <!-- Scroll Progress Indicator Bar -->
+  <div id="scroll-progress" class="scroll-progress-bar no-print"></div>
+
+  <!-- Modern Ambient Radiant Mesh Orbs -->
+  <div class="ambient-glow glow-top-right no-print"></div>
+  <div class="ambient-glow glow-bottom-left no-print"></div>
+
+  <!-- Technical Grid Background -->
+  <div class="tech-grid-bg no-print"></div>
+
+  <div class="app-container">
+    {% if session.get('user') %}
+    <!-- ====================================================================
+         TWO-TIER EXECUTIVE ACADEMIC NAVIGATION SYSTEM (MITS SIS)
+         Tier 1: Institutional Brand, Global Search, Theme & Admin Clearance
+         Tier 2: Dedicated Full-Width 9-Tab Navigation Deck (Permanently Visible)
+         ==================================================================== -->
+    <header class="executive-topbar-wrapper no-print">
+      <!-- TIER 1: BRAND & UTILITIES BAR -->
+      <div class="executive-brand-bar">
+        <div class="executive-brand-bar-inner">
+          <!-- Left: Academic Crest & MITS Institution Brand -->
+          <a href="{{ url_for('dashboard.index') }}" class="brand-academic-dock">
+            <div class="brand-academic-icon">
+              <i class="bi bi-mortarboard-fill"></i>
+            </div>
+            <div class="brand-academic-info">
+              <div class="brand-academic-title">MITS <span>SIS</span></div>
+              <div class="brand-academic-sub">Academic Information System</div>
+            </div>
+          </a>
+
+          <!-- Right: Utilities & Staff Profile Capsule -->
+          <div class="executive-utilities">
+            <!-- Quick Search Trigger -->
+            <button type="button" id="search-trigger-btn" class="header-search-btn" title="Quick Search (Ctrl+K)">
+              <i class="bi bi-search"></i>
+              <span class="d-none d-sm-inline">Quick Search</span>
+              <kbd>Ctrl+K</kbd>
+            </button>
+
+            <!-- Theme Switcher -->
+            <button type="button" id="theme-toggle-btn" class="header-icon-btn" title="Toggle Theme">
+              <i class="bi bi-sun-fill"></i>
+            </button>
+
+            <!-- Faculty & Staff Administration Profile -->
+            <div class="header-user-menu">
+              <div class="header-avatar-badge" style="width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #0284C7, #0D9488); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 0.95rem; box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);">
+                <i class="bi bi-person-fill-gear"></i>
+              </div>
+              <div class="header-user-meta d-none d-md-block">
+                <div class="header-user-name">{{ session.get('user', 'Staff Admin') }}</div>
+                <div class="header-user-id">{{ session.get('role', 'Faculty Administrator') }}</div>
+              </div>
+              <a href="{{ url_for('auth.logout') }}" class="header-logout-btn" title="Sign Out / End Session">
+                <i class="bi bi-box-arrow-right"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TIER 2: DEDICATED FULL-WIDTH 9-TAB NAVIGATION DECK -->
+      <nav class="executive-nav-deck" aria-label="Academic Functions">
+        <div class="executive-nav-deck-inner">
+          <a href="{{ url_for('dashboard.index') }}" class="nav-deck-link {% if request.endpoint and request.endpoint == 'dashboard.index' %}active{% endif %}">
+            <i class="bi bi-grid-fill"></i>
+            <span>Overview</span>
+          </a>
+          {% if session.get('role') == 'HOD' %}
+          <a href="{{ url_for('hod.index') }}" class="nav-deck-link {% if request.endpoint and 'hod' in request.endpoint %}active{% endif %}">
+            <i class="bi bi-shield-fill-check"></i>
+            <span>HOD Hub</span>
+          </a>
+          {% endif %}
+          <a href="{{ url_for('students.index') }}" class="nav-deck-link {% if request.endpoint and 'students' in request.endpoint and request.endpoint != 'students.portal' %}active{% endif %}">
+            <i class="bi bi-people-fill"></i>
+            <span>Students</span>
+          </a>
+          <a href="{{ url_for('academic.enrollment') }}" class="nav-deck-link {% if request.endpoint and request.endpoint == 'academic.enrollment' %}active{% endif %}">
+            <i class="bi bi-person-check-fill"></i>
+            <span>Enrollment</span>
+          </a>
+          <a href="{{ url_for('courses.index') }}" class="nav-deck-link {% if request.endpoint and 'courses' in request.endpoint %}active{% endif %}">
+            <i class="bi bi-book-half"></i>
+            <span>Courses</span>
+          </a>
+          <a href="{{ url_for('faculty.index') }}" class="nav-deck-link {% if request.endpoint and 'faculty' in request.endpoint %}active{% endif %}">
+            <i class="bi bi-person-video3"></i>
+            <span>Faculty Desk</span>
+          </a>
+          <a href="{{ url_for('departments.index') }}" class="nav-deck-link {% if request.endpoint and 'departments' in request.endpoint %}active{% endif %}">
+            <i class="bi bi-buildings-fill"></i>
+            <span>Departments</span>
+          </a>
+          <a href="{{ url_for('academic.attendance') }}" class="nav-deck-link {% if request.endpoint and request.endpoint == 'academic.attendance' %}active{% endif %}">
+            <i class="bi bi-calendar2-check-fill"></i>
+            <span>Attendance</span>
+          </a>
+          <a href="{{ url_for('academic.marks') }}" class="nav-deck-link {% if request.endpoint and request.endpoint == 'academic.marks' %}active{% endif %}">
+            <i class="bi bi-award-fill"></i>
+            <span>Grades</span>
+          </a>
+          <a href="{{ url_for('reports.index') }}" class="nav-deck-link {% if request.endpoint and 'reports' in request.endpoint %}active{% endif %}">
+            <i class="bi bi-pie-chart-fill"></i>
+            <span>Reports</span>
+          </a>
+          {% if session.get('role') in ('Admin', 'HOD') %}
+          <a href="{{ url_for('imports.index') }}" class="nav-deck-link {% if request.endpoint and 'imports' in request.endpoint %}active{% endif %}">
+            <i class="bi bi-database-fill-gear"></i>
+            <span>Data Import</span>
+          </a>
+          {% endif %}
+        </div>
+      </nav>
+    </header>
+    {% endif %}
+
+    <!-- ====================================================================
+         PANORAMIC FULL-BLEED WORKSPACE
+         ==================================================================== -->
+    <div class="main-wrapper">
+      <!-- Content View Body -->
+      <main class="content-body">
+        <!-- Flash Messages Display -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-container mb-4 no-print">
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category if category != 'danger' else 'danger' }} alert-dismissible fade show executive-alert border-0 py-3 px-4 d-flex align-items-center shadow-sm" role="alert">
+                  <i class="bi {% if category == 'success' %}bi-check-circle-fill text-success{% elif category == 'danger' %}bi-exclamation-octagon-fill text-danger{% elif category == 'warning' %}bi-exclamation-triangle-fill text-warning{% else %}bi-info-circle-fill text-info{% endif %} fs-5 me-3"></i>
+                  <div class="flex-grow-1 fw-medium">{{ message }}</div>
+                  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div> <!-- /.main-wrapper -->
+  </div> <!-- /.app-container -->
+
+  <!-- ====================================================================
+       GLOBAL SEARCH MODAL DIALOGUE
+       ==================================================================== -->
+  <div class="modal fade no-print" id="globalSearchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content glass-modal border-0">
+        <div class="modal-header border-0 pb-0">
+          <div class="input-group input-group-lg">
+            <span class="input-group-text bg-transparent border-0 text-muted ps-3">
+              <i class="bi bi-search fs-4"></i>
+            </span>
+            <input type="text" id="globalSearchInput" class="form-control bg-transparent border-0 text-light fs-5 shadow-none" placeholder="Search student names, IDs, course codes, or departments..." autofocus autocomplete="off">
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body pt-2 pb-4">
+          <div class="px-3">
+            <hr class="border-secondary border-opacity-25 my-2">
+            <div id="globalSearchResults" class="mt-3">
+              <div class="text-center py-4 text-muted">
+                <i class="bi bi-keyboard me-2"></i>Type keywords to query instant database indices...
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- jQuery & Bootstrap 5 Bundle CDN -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- DataTables Bootstrap 5 CDN -->
+  <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+  <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+  <script>
+    if (window.jQuery && $.fn.DataTable) {
+      $.fn.dataTable.ext.errMode = 'none';
+    }
+  </script>
+
+  <!-- SweetAlert2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.10.5/dist/sweetalert2.all.min.js"></script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Three.js (WebGL Engine) CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Anime.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+
+  <!-- AOS (Animate on Scroll) CDN -->
+  <script src="https://unpkg.com/aos@2.3.4/dist/aos.js"></script>
+  <script>
+    AOS.init({
+      duration: 600,
+      easing: 'ease-out-cubic',
+      once: true,
+      offset: 40
+    });
+  </script>
+
+  <!-- Motion & Micro-Interactions Engine -->
+  <script src="{{ url_for('static', filename='js/motion_ui.js') }}"></script>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}500 - Internal Engine Anomaly{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-center" style="min-height: calc(100vh - 140px);">
+  <div class="glass-card tilt-card p-5 text-center shadow-lg border-danger" style="max-width: 560px; width: 100%;">
+    <div class="tilt-content">
+      <div class="mono text-danger fw-bold display-1 mb-2">500</div>
+      <h3 class="fw-bold text-light mb-2">Engine Execution Fault</h3>
+      <p class="text-secondary small mb-3">
+        An unhandled condition was caught by the application firewall or MySQL database connector.
+      </p>
+
+      {% if error %}
+      <div class="p-3 glass-card-subtle text-start mono small text-danger-emphasis mb-4 text-break" style="max-height: 160px; overflow-y: auto;">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <div class="d-flex justify-content-center gap-2">
+        <a href="{{ url_for('dashboard.index') }}" class="btn-primary-glass">
+          <i class="bi bi-arrow-repeat me-2"></i>Return to Safety
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

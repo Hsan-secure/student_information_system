@@ -1,0 +1,681 @@
+{% extends "base.html" %}
+
+{% block title %}Student Self-Service Portal — MITS SIS{% endblock %}
+
+{% block extra_head %}
+<style>
+  .portal-header-bar {
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 16px 24px;
+    margin: -24px -24px 32px -24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .portal-search-hero {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    padding: 36px 28px;
+    box-shadow: var(--card-shadow);
+    margin-bottom: 32px;
+  }
+
+  .portal-search-input {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    padding: 14px 18px;
+    background: var(--bg-canvas);
+    border: 1.5px solid var(--border-strong);
+    color: var(--text-primary);
+    border-radius: 12px;
+  }
+
+  .portal-search-input:focus {
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  .feature-pill-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 22px;
+    height: 100%;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .feature-pill-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--card-shadow-hover);
+    border-color: var(--accent-primary);
+  }
+
+  .kpi-mini-box {
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 14px 18px;
+    text-align: center;
+    min-width: 110px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Dedicated Public Portal Header (Visible to all users and guests) -->
+<div class="portal-header-bar no-print">
+  <div class="d-flex align-items-center gap-3">
+    <div class="brand-icon-box" style="width: 38px; height: 38px; font-size: 1.15rem;">
+      <i class="bi bi-mortarboard-fill"></i>
+    </div>
+    <div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="fw-bold fs-5 tracking-tight">MITS <span style="color: var(--accent-primary);">SIS</span></span>
+        <span class="badge bg-primary-subtle text-primary mono px-2 py-1" style="font-size: 0.72rem;">Student Portal</span>
+      </div>
+      <div class="text-secondary small" style="font-size: 0.78rem;">Public Self-Service Academic Dossier</div>
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-2">
+    <!-- Light/Dark Mode Switcher -->
+    <button id="theme-toggle-btn" class="theme-toggle-btn" title="Toggle Light/Dark Theme">
+      <i class="bi bi-sun-fill"></i>
+    </button>
+
+    {% if session.get('user') %}
+    <a href="{{ url_for('dashboard.index') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-speedometer2 me-1"></i>Admin Dashboard
+    </a>
+    {% else %}
+    <a href="{{ url_for('auth.login') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-box-arrow-in-right me-1"></i>Staff / Faculty Login
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ====================================================================
+     STUDENT PIN SEARCH FORM
+     ==================================================================== -->
+<div class="portal-search-hero no-print animate-stagger">
+  <div class="row align-items-center g-4">
+    <div class="col-12 col-lg-7">
+      <h3 class="fw-bold mb-2">Check Your Academic Status</h3>
+      <p class="text-secondary mb-3">
+        Enter your <strong>Student Name</strong> or official <strong>Student ID / PIN</strong> to view your enrolled courses, real-time attendance percentage, exam marksheet, and your official ID card.
+      </p>
+
+      <form method="GET" action="{{ url_for('students.portal') }}" class="d-flex flex-column flex-sm-row gap-2 position-relative">
+        <div class="position-relative flex-grow-1">
+          <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-secondary fs-5"></i>
+          <input type="text"
+                 id="portalSearchInput"
+                 name="student_id"
+                 class="form-control portal-search-input ps-5"
+                 placeholder="Enter Student Name or PIN (e.g. M Likith or 26MLA08006)"
+                 value="{{ student_id or '' }}"
+                 autocomplete="off"
+                 required
+                 autofocus>
+          <div id="portalSuggestBox" class="list-group position-absolute w-100 shadow-lg d-none" style="top: 105%; left: 0; z-index: 1050; border-radius: 12px; overflow: hidden;"></div>
+        </div>
+        <button type="submit" class="btn-primary-glass px-4 py-2 fs-6 text-nowrap justify-content-center">
+          <i class="bi bi-search me-2"></i>Check Status
+        </button>
+      </form>
+
+      <div class="d-flex align-items-center gap-3 mt-2 text-secondary small">
+        <span><i class="bi bi-info-circle me-1 text-primary"></i>Search instantly by full name, partial name, or Student ID / PIN.</span>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-5 border-start-lg border-secondary border-opacity-10 ps-lg-4">
+      <div class="d-flex flex-column gap-2">
+        <div class="d-flex align-items-center gap-2 text-secondary small">
+          <i class="bi bi-check-circle-fill text-success"></i>
+          <span>Instant attendance percentage calculation (75% threshold)</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 text-secondary small">
+          <i class="bi bi-check-circle-fill text-success"></i>
+          <span>Official midterm (40%) & final (60%) weighted marksheet</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 text-secondary small">
+          <i class="bi bi-check-circle-fill text-success"></i>
+          <span>Official 3D ID badge with print-ready hardcopy preview</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if search_performed and student %}
+<!-- ====================================================================
+     STUDENT DOSSIER DISPLAY (RECORD FOUND)
+     ==================================================================== -->
+<div class="d-flex align-items-center justify-content-between mb-3 no-print">
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge bg-success-subtle text-success mono px-3 py-1 rounded-pill">
+      <i class="bi bi-check-circle me-1"></i>Record Verified
+    </span>
+    <span class="text-secondary small">Displaying dossier for PIN <strong>{{ student.student_id }}</strong></span>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <button class="btn-primary-glass btn-sm" onclick="window.print();">
+      <i class="bi bi-printer-fill me-1"></i>Print Report / ID Card
+    </button>
+    <a href="{{ url_for('students.portal') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-x-circle me-1"></i>Clear
+    </a>
+  </div>
+</div>
+
+<!-- Hero Student Banner -->
+<div class="glass-card p-4 p-md-5 mb-4 animate-stagger">
+  <div class="row align-items-center g-4">
+    <div class="col-auto">
+      <div class="position-relative">
+        <img src="{% if student.photo_path %}{{ url_for('static', filename=student.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+             alt="{{ student.full_name }}" 
+             class="rounded-circle shadow" 
+             style="width: 100px; height: 100px; object-fit: cover; border: 3px solid var(--accent-primary);"
+             onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+        <span class="position-absolute bottom-0 end-0 badge rounded-pill bg-success p-2 border border-2 border-white" title="Active">
+          <span class="visually-hidden">Active</span>
+        </span>
+      </div>
+    </div>
+    <div class="col">
+      <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+        <h3 class="fw-bold mb-0">{{ student.full_name }}</h3>
+        <span class="badge bg-primary-subtle text-primary mono px-3 py-1 rounded-pill fs-6">
+          PIN: {{ student.student_id }}
+        </span>
+        {% if overall_attendance >= 75 %}
+        <span class="badge badge-status-present px-3 py-1 rounded-pill">
+          <i class="bi bi-check-circle me-1"></i>Exam Eligible
+        </span>
+        {% else %}
+        <span class="badge badge-status-absent px-3 py-1 rounded-pill">
+          <i class="bi bi-exclamation-triangle me-1"></i>Attendance Shortage Alert
+        </span>
+        {% endif %}
+      </div>
+      <div class="d-flex align-items-center gap-4 text-secondary small flex-wrap">
+        <div><i class="bi bi-building me-1 text-primary"></i><strong>Dept:</strong> {{ student.dept_name }}</div>
+        <div><i class="bi bi-envelope me-1 text-muted"></i>{{ student.email }}</div>
+        {% if student.phone %}
+        <div class="mono"><i class="bi bi-telephone me-1 text-muted"></i>{{ student.phone }}</div>
+        {% endif %}
+        {% if student.enrollment_date %}
+        <div><i class="bi bi-calendar-event me-1 text-muted"></i>Enrolled: {{ student.enrollment_date }}</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="col-12 col-md-auto d-flex gap-2 flex-wrap">
+      <div class="kpi-mini-box">
+        <div class="mono fs-4 fw-bold text-primary">{{ attendance_stats|length }}</div>
+        <div class="small text-secondary">Courses</div>
+      </div>
+      <div class="kpi-mini-box">
+        <div class="mono fs-4 fw-bold text-primary">{{ total_credits }}</div>
+        <div class="small text-secondary">Credits</div>
+      </div>
+      <div class="kpi-mini-box">
+        <div class="mono fs-4 fw-bold {% if overall_attendance >= 75 %}text-success{% else %}text-danger{% endif %}">{{ overall_attendance }}%</div>
+        <div class="small text-secondary">Attendance</div>
+      </div>
+      <div class="kpi-mini-box">
+        <div class="mono fs-4 fw-bold text-warning">{{ overall_avg_mark }}</div>
+        <div class="small text-secondary">Avg Score</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Details Layout: Attendance & Marksheet + 3D ID Card -->
+<div class="row g-4 mb-5">
+  <!-- Left Column: Attendance & Marksheet -->
+  <div class="col-12 col-xl-8">
+    <!-- Course Attendance Progress Bars -->
+    <div class="glass-card p-4 mb-4 animate-stagger">
+      <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <div>
+          <h5 class="fw-bold mb-1"><i class="bi bi-calendar-check me-2 text-primary"></i>Attendance Records & Trends</h5>
+          <span class="text-secondary small">Real-time attendance tracking per enrolled course</span>
+        </div>
+        <span class="badge bg-secondary-subtle text-secondary px-3 py-1 rounded-pill mono">
+          Min. 75% required for exams
+        </span>
+      </div>
+
+      <div class="d-flex flex-column gap-3">
+        {% for att in attendance_stats %}
+        <div class="p-3 glass-card-subtle">
+          <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+            <div>
+              <strong class="mono text-primary">{{ att.course_code }}</strong>
+              <span class="text-secondary small ms-2 fw-semibold">{{ att.course_title }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="mono small fw-bold {% if att.attendance_pct >= 75 %}text-success{% else %}text-danger{% endif %}">
+                {{ att.attended_classes }} / {{ att.total_classes }} Sessions ({{ att.attendance_pct }}%)
+              </span>
+              {% if att.attendance_pct >= 75 %}
+              <span class="badge badge-status-present" style="font-size: 0.7rem;">Eligible</span>
+              {% else %}
+              <span class="badge badge-status-absent" style="font-size: 0.7rem;">Shortage</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="progress" style="height: 8px; background: rgba(0,0,0,0.06); border-radius: 4px;">
+            <div class="progress-bar progress-bar-animated-custom {% if att.attendance_pct >= 75 %}bg-success{% else %}bg-danger{% endif %}" 
+                 role="progressbar" 
+                 data-width="{{ att.attendance_pct }}" 
+                 style="width: {{ att.attendance_pct }}%; border-radius: 4px;"></div>
+          </div>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-secondary">
+          <i class="bi bi-calendar-x fs-3 d-block mb-2 text-muted"></i>
+          No attendance records logged for this student yet.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Official Marksheet & Grade Report -->
+    <div class="glass-card p-4 animate-stagger">
+      <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <div>
+          <h5 class="fw-bold mb-1"><i class="bi bi-award me-2 text-primary"></i>Academic Marksheet & Evaluation</h5>
+          <span class="text-secondary small">Continuous assessment: Midterm (40%) + Final Exam (60%)</span>
+        </div>
+        <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill mono">
+          Official Grading
+        </span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>Course</th>
+              <th>Semester</th>
+              <th>Credits</th>
+              <th>Midterm (40%)</th>
+              <th>Final (60%)</th>
+              <th>Weighted Total</th>
+              <th>Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in marksheet %}
+            <tr>
+              <td>
+                <div class="mono fw-bold text-primary">{{ m.course_code }}</div>
+                <div class="small text-secondary">{{ m.course_title }}</div>
+              </td>
+              <td><span class="text-secondary small">{{ m.semester }}</span></td>
+              <td class="mono">{{ m.credits }}</td>
+              <td class="mono">{{ m.midterm_score if m.midterm_score is not none else '—' }}</td>
+              <td class="mono">{{ m.final_score if m.final_score is not none else '—' }}</td>
+              <td class="mono fw-bold">{{ m.weighted_total if m.weighted_total is not none else '—' }}</td>
+              <td>
+                <span class="badge {% if m.letter_grade in ('A+', 'A') %}bg-success-subtle text-success{% elif m.letter_grade in ('B', 'C') %}bg-info-subtle text-primary{% elif m.letter_grade == 'D' %}bg-warning-subtle text-warning{% elif m.letter_grade == 'F' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-secondary{% endif %} px-2 py-1 rounded-pill fw-bold">
+                  {{ m.letter_grade }}
+                </span>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="7" class="text-center py-4 text-secondary">
+                No exam marks published for enrolled courses yet.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Official University ID Card (Auto-Fetched by PIN) -->
+  <div class="col-12 col-xl-4">
+    <div class="glass-card p-4 mb-4 text-center animate-stagger">
+      {% if id_card_front %}
+      <h5 class="fw-bold mb-1"><i class="bi bi-person-vcard me-2 text-primary"></i>Official University ID Card</h5>
+      <p class="text-secondary small mb-3">Verified physical ID badge. Click card to inspect full resolution.</p>
+
+      <!-- 3D Interactive Physical ID Card Sleeve -->
+      <div class="official-id-showcase tilt-card"
+           role="button"
+           tabindex="0"
+           data-bs-toggle="modal"
+           data-bs-target="#idCardZoomModal"
+           title="Click to inspect full resolution ID card">
+        <div class="official-id-lanyard-slot"></div>
+        <div class="official-id-img-wrap">
+          <div class="official-id-sheen"></div>
+          <img id="portalIdCardImg"
+               src="{{ url_for('static', filename=id_card_front) }}"
+               alt="Official ID Card - {{ student.full_name }} ({{ student.student_id }})"
+               class="official-id-img">
+          <span class="official-id-zoom-hint no-print">
+            <i class="bi bi-arrows-fullscreen"></i>Inspect HD
+          </span>
+        </div>
+      </div>
+
+      {% if id_card_back %}
+      <div class="mt-2 no-print">
+        <button type="button" class="btn-secondary-glass btn-sm py-1 px-3"
+                onclick="toggleIdCardSide(this, '{{ url_for('static', filename=id_card_front) }}', '{{ url_for('static', filename=id_card_back) }}')">
+          <i class="bi bi-arrow-repeat me-1"></i><span>View Back Side</span>
+        </button>
+      </div>
+      {% endif %}
+
+      <div class="official-id-verified-pill no-print">
+        <i class="bi bi-patch-check-fill"></i>
+        <span>Verified Institutional ID • {{ student.student_id }}</span>
+      </div>
+      {% else %}
+      <h5 class="fw-bold mb-1"><i class="bi bi-person-vcard me-2 text-primary"></i>Official Digital ID Card</h5>
+      <p class="text-secondary small mb-4">Hover to interact with 3D tilt. Click print to generate an official badge.</p>
+
+      <!-- Fallback 3D Tilting Digital ID Card Component -->
+      <div class="mx-auto student-id-card tilt-card text-start">
+        <div class="id-card-hologram"></div>
+
+        <!-- Top row: University logo & Chip -->
+        <div class="d-flex align-items-center justify-content-between tilt-content">
+          <div class="d-flex align-items-center gap-2">
+            <div class="brand-icon-box" style="width: 28px; height: 28px; font-size: 0.9rem; background: rgba(255,255,255,0.2); color: #fff;">
+              <i class="bi bi-mortarboard-fill"></i>
+            </div>
+            <strong class="text-white tracking-wide" style="font-size: 0.85rem;">MITS UNIVERSITY</strong>
+          </div>
+          <div class="id-card-chip"></div>
+        </div>
+
+        <!-- Middle row: Avatar & Student Info -->
+        <div class="d-flex align-items-center gap-3 tilt-content my-2">
+          <img src="{% if student.photo_path %}{{ url_for('static', filename=student.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+               alt="{{ student.full_name }}" 
+               class="rounded-3 shadow" 
+               style="width: 72px; height: 72px; object-fit: cover; border: 1.5px solid rgba(255,255,255,0.5);"
+               onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+          <div>
+            <div class="fw-bold text-white fs-6 text-truncate" style="max-width: 200px;">{{ student.full_name }}</div>
+            <div class="mono text-info small fw-semibold">PIN: {{ student.student_id }}</div>
+            <div class="small text-white-50 text-truncate" style="max-width: 200px; font-size: 0.75rem;">{{ student.dept_name }}</div>
+          </div>
+        </div>
+
+        <!-- Bottom row: Barcode graphic & Validation -->
+        <div class="d-flex align-items-end justify-content-between tilt-content pt-2 border-top border-white border-opacity-25">
+          <div class="mono text-white-50" style="font-size: 0.65rem; letter-spacing: 0.05em;">
+            ENROLLED: {{ student.enrollment_date or 'CURRENT' }}
+          </div>
+          <!-- Stylized Barcode SVG lines -->
+          <div class="d-flex align-items-end gap-1 opacity-75">
+            <div style="width: 2px; height: 18px; background: #fff;"></div>
+            <div style="width: 3px; height: 18px; background: #fff;"></div>
+            <div style="width: 1px; height: 18px; background: #fff;"></div>
+            <div style="width: 4px; height: 18px; background: #fff;"></div>
+            <div style="width: 2px; height: 18px; background: #fff;"></div>
+            <div style="width: 1px; height: 18px; background: #fff;"></div>
+            <div style="width: 3px; height: 18px; background: #fff;"></div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="mt-4 no-print d-flex flex-column gap-2">
+        <button class="btn-primary-glass w-100 justify-content-center" onclick="window.print();">
+          <i class="bi bi-printer me-2"></i>Print Official ID Card
+        </button>
+        {% if id_card_front %}
+        <a href="{{ url_for('static', filename=id_card_front) }}"
+           download="{{ student.student_id }}_MITS_ID_Card.webp"
+           class="btn-secondary-glass w-100 justify-content-center">
+          <i class="bi bi-download me-2"></i>Download ID Card Image
+        </a>
+        {% endif %}
+        <a href="{{ url_for('students.portal') }}" class="btn-secondary-glass w-100 justify-content-center">
+          <i class="bi bi-search me-2"></i>Lookup Another Student PIN
+        </a>
+      </div>
+    </div>
+
+    {% if id_card_front %}
+    <!-- Full-Resolution ID Card Inspector Modal -->
+    <div class="modal fade no-print" id="idCardZoomModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-modal border-0">
+          <div class="modal-header border-bottom border-secondary border-opacity-10">
+            <div>
+              <h5 class="modal-title fw-bold mb-0"><i class="bi bi-person-vcard-fill me-2 text-primary"></i>{{ student.full_name }}</h5>
+              <small class="text-secondary mono">Roll No / PIN: {{ student.student_id }}</small>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body text-center p-4">
+            <img id="zoomIdCardImg"
+                 src="{{ url_for('static', filename=id_card_front) }}"
+                 alt="Official ID Card - {{ student.full_name }}"
+                 class="img-fluid rounded-3 shadow-lg"
+                 style="max-height: 70vh; width: auto; border: 1px solid rgba(148,163,184,0.25);">
+          </div>
+          <div class="modal-footer border-top border-secondary border-opacity-10 justify-content-between">
+            <a href="{{ url_for('static', filename=id_card_front) }}"
+               download="{{ student.student_id }}_MITS_ID_Card.webp"
+               class="btn-secondary-glass btn-sm">
+              <i class="bi bi-download me-1"></i>Download Copy
+            </a>
+            <button type="button" class="btn-primary-glass btn-sm" onclick="window.print();">
+              <i class="bi bi-printer me-1"></i>Print ID Card
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Need Help / Support Note -->
+    <div class="glass-card p-4 no-print">
+      <h6 class="fw-bold mb-2"><i class="bi bi-question-circle me-2 text-primary"></i>Have Discrepancies?</h6>
+      <p class="text-secondary small mb-0">
+        If you notice missing attendance logs or disputed examination scores, please contact your department advisor (<strong>{{ student.dept_head or 'Academic Office' }}</strong>) or visit the Office of the Registrar.
+      </p>
+    </div>
+  </div>
+</div>
+
+{% elif search_performed and matching_students %}
+<!-- ====================================================================
+     MULTIPLE MATCHING STUDENTS PICKER (BY NAME SEARCH)
+     ==================================================================== -->
+<div class="glass-card p-4 my-4 animate-stagger">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <div>
+      <h4 class="fw-bold mb-1"><i class="bi bi-people-fill me-2 text-primary"></i>Multiple Students Matched "{{ student_id }}"</h4>
+      <p class="text-secondary small mb-0">Select your profile below to load your attendance, marksheet &amp; official ID card.</p>
+    </div>
+    <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill mono">{{ matching_students|length }} Matches</span>
+  </div>
+
+  <div class="row g-3">
+    {% for m in matching_students %}
+    <div class="col-12 col-md-6 col-xl-4">
+      <a href="{{ url_for('students.portal', student_id=m.student_id) }}" class="text-decoration-none d-block h-100">
+        <div class="p-3 glass-card-subtle h-100 d-flex align-items-center gap-3" style="transition: transform 0.2s ease;">
+          <img src="{% if m.photo_path %}{{ url_for('static', filename=m.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}"
+               alt="{{ m.full_name }}"
+               class="rounded-3 shadow-sm flex-shrink-0"
+               style="width: 56px; height: 56px; object-fit: cover; border: 2px solid var(--accent-primary);"
+               onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+          <div class="overflow-hidden flex-grow-1">
+            <div class="fw-bold text-truncate" style="color: var(--text-primary);">{{ m.full_name }}</div>
+            <div class="mono small text-primary fw-semibold">{{ m.student_id }}</div>
+            <div class="text-secondary text-truncate" style="font-size: 0.74rem;">{{ m.dept_name }}</div>
+          </div>
+          <i class="bi bi-chevron-right text-secondary"></i>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% elif search_performed and not student %}
+<!-- ====================================================================
+     STUDENT NOT FOUND STATE
+     ==================================================================== -->
+<div class="glass-card p-5 text-center my-4 animate-stagger">
+  <div class="brand-icon-box mx-auto mb-3" style="width: 64px; height: 64px; font-size: 2rem; background: #FFF1F2; color: #BE123C; border: 1px solid #FECDD3;">
+    <i class="bi bi-search"></i>
+  </div>
+  <h4 class="fw-bold mb-2">No Student Dossier Found</h4>
+  <p class="text-secondary mb-4 mx-auto" style="max-width: 500px;">
+    We could not locate any student record matching Name or PIN <strong>"{{ student_id }}"</strong> in the university database.
+  </p>
+  <div class="d-flex justify-content-center gap-2">
+    <a href="{{ url_for('students.portal') }}" class="btn-primary-glass">
+      <i class="bi bi-arrow-clockwise me-1"></i>Try Another Search
+    </a>
+  </div>
+</div>
+
+{% else %}
+<!-- ====================================================================
+     PORTAL WELCOME & CAPABILITIES OVERVIEW
+     ==================================================================== -->
+<div class="row g-4 my-2">
+  <div class="col-12 col-md-4">
+    <div class="feature-pill-card">
+      <div class="brand-icon-box mb-3" style="width: 44px; height: 44px; font-size: 1.25rem;">
+        <i class="bi bi-calendar2-check-fill"></i>
+      </div>
+      <h5 class="fw-bold mb-2">Live Attendance Tracking</h5>
+      <p class="text-secondary small mb-0">
+        Instantly view your attended sessions versus total lectures per course. Automatically monitor your 75% attendance threshold for final exam eligibility.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-4">
+    <div class="feature-pill-card">
+      <div class="brand-icon-box mb-3" style="width: 44px; height: 44px; font-size: 1.25rem;">
+        <i class="bi bi-file-earmark-spreadsheet-fill"></i>
+      </div>
+      <h5 class="fw-bold mb-2">Automated Marksheets</h5>
+      <p class="text-secondary small mb-0">
+        Access continuous evaluation results calculated using stored procedure intelligence: Midterms (40%), Finals (60%), and automated letter grades (A+ to F).
+      </p>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-4">
+    <div class="feature-pill-card">
+      <div class="brand-icon-box mb-3" style="width: 44px; height: 44px; font-size: 1.25rem;">
+        <i class="bi bi-person-vcard-fill"></i>
+      </div>
+      <h5 class="fw-bold mb-2">Digital 3D ID Badge</h5>
+      <p class="text-secondary small mb-0">
+        Inspect your official university photo ID badge with 3D tilt perspective and print a high-contrast physical copy whenever needed.
+      </p>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleIdCardSide(btn, frontUrl, backUrl) {
+  const img = document.getElementById('portalIdCardImg');
+  const zoomImg = document.getElementById('zoomIdCardImg');
+  if (!img) return;
+  const isFront = !img.dataset.side || img.dataset.side === 'front';
+  const nextUrl = isFront ? backUrl : frontUrl;
+  img.src = nextUrl;
+  if (zoomImg) zoomImg.src = nextUrl;
+  img.dataset.side = isFront ? 'back' : 'front';
+  const label = btn.querySelector('span');
+  if (label) label.textContent = isFront ? 'View Front Side' : 'View Back Side';
+}
+
+(function initPortalAutocomplete() {
+  const input = document.getElementById('portalSearchInput');
+  const box = document.getElementById('portalSuggestBox');
+  if (!input || !box) return;
+  let timer = null;
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) {
+      box.classList.add('d-none');
+      box.innerHTML = '';
+      return;
+    }
+    timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/students/api/portal-suggest?q=' + encodeURIComponent(q));
+        const items = await res.json();
+        if (!items || !items.length) {
+          box.classList.add('d-none');
+          box.innerHTML = '';
+          return;
+        }
+        box.innerHTML = '';
+        items.forEach(item => {
+          const a = document.createElement('a');
+          a.href = '/students/portal?student_id=' + encodeURIComponent(item.student_id);
+          a.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2 px-3';
+          a.style.background = 'var(--bg-surface)';
+          a.style.color = 'var(--text-primary)';
+          a.style.borderColor = 'var(--border-subtle)';
+          const left = document.createElement('div');
+          const nameSpan = document.createElement('strong');
+          nameSpan.textContent = item.full_name;
+          const deptDiv = document.createElement('div');
+          deptDiv.className = 'small text-secondary';
+          deptDiv.style.fontSize = '0.72rem';
+          deptDiv.textContent = item.dept_name;
+          left.appendChild(nameSpan);
+          left.appendChild(deptDiv);
+          const badge = document.createElement('span');
+          badge.className = 'badge bg-primary-subtle text-primary mono';
+          badge.textContent = item.student_id;
+          a.appendChild(left);
+          a.appendChild(badge);
+          box.appendChild(a);
+        });
+        box.classList.remove('d-none');
+      } catch (e) {
+        box.classList.add('d-none');
+      }
+    }, 180);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!input.contains(e.target) && !box.contains(e.target)) {
+      box.classList.add('d-none');
+    }
+  });
+})();
+</script>
+{% endblock %}

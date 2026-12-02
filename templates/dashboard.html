@@ -1,0 +1,462 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | MITS SIS{% endblock %}
+
+{% block content %}
+<!-- ====================================================================
+     ACADEMIC INTELLIGENCE OVERVIEW HEADER (Executive Responsive Grid)
+     ==================================================================== -->
+<div class="row align-items-center gy-3 mb-4">
+  <div class="col-xl-6 col-lg-5 col-12">
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <span class="badge" style="background: rgba(2, 132, 199, 0.15); color: var(--accent-primary); font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 20px;">
+        <i class="bi bi-shield-check me-1"></i>Fall 2026 Academic Session
+      </span>
+      <span class="text-secondary small">&bull; Institutional Operations: <strong class="text-success">Active</strong></span>
+    </div>
+    <h2 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
+      Academic Intelligence <span style="color: var(--accent-primary);">Overview</span>
+    </h2>
+    <p class="text-secondary mb-0 small" style="font-size: 0.88rem;">
+      Collegiate governance, student lifecycle analytics, and faculty operations console.
+    </p>
+  </div>
+  <div class="col-xl-6 col-lg-7 col-12">
+    <div class="d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
+      <a href="{{ url_for('academic.enrollment') }}" class="btn-primary-glass">
+        <i class="bi bi-person-check-fill"></i> Enroll Students
+      </a>
+      <a href="{{ url_for('academic.attendance') }}" class="btn-secondary-glass">
+        <i class="bi bi-calendar2-check-fill"></i> Attendance
+      </a>
+      <a href="{{ url_for('students.index') }}" class="btn-secondary-glass">
+        <i class="bi bi-people-fill"></i> Directory
+      </a>
+      {% if session.get('role') == 'HOD' %}
+      <a href="{{ url_for('hod.index') }}" class="btn-secondary-glass">
+        <i class="bi bi-shield-fill-check text-primary"></i> HOD Hub
+      </a>
+      {% endif %}
+      {% if session.get('role') in ('Admin', 'HOD') %}
+      <a href="{{ url_for('imports.index') }}" class="btn-secondary-glass">
+        <i class="bi bi-database-fill-up"></i> Data Import
+      </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     ROW 1: 4 KEY ACADEMIC METRICS (Aqua Blue & Aqua Beige Luxury Finish)
+     ==================================================================== -->
+<div class="row g-3 mb-4 animate-stagger">
+  <!-- Card 1: Total Enrolled Students -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Total Enrolled</span>
+        <div class="kpi-icon-box" style="background: rgba(2, 132, 199, 0.12); color: #0284C7; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-mortarboard-fill"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold counter-value" style="color: var(--accent-primary); font-family: var(--font-display);" data-target="{{ kpis.total_students }}">{{ kpis.total_students }}</div>
+        <span class="badge bg-success-subtle text-success" style="font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-check-circle me-1"></i>Active Students
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Verified matriculated student records
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 2: Active Curriculum Courses -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Active Curriculum</span>
+        <div class="kpi-icon-box" style="background: rgba(13, 148, 136, 0.12); color: #0D9488; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-journal-code"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold counter-value" style="color: #0D9488; font-family: var(--font-display);" data-target="{{ kpis.total_courses }}">{{ kpis.total_courses }}</div>
+        <span class="badge" style="background: rgba(13, 148, 136, 0.15); color: #0D9488; font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-award me-1"></i>Accredited
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Degree units and laboratory courses
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 3: Collegiate Departments -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Academic Departments</span>
+        <div class="kpi-icon-box" style="background: rgba(217, 119, 6, 0.12); color: #D97706; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-buildings-fill"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold counter-value" style="color: #D97706; font-family: var(--font-display);" data-target="{{ kpis.total_depts }}">{{ kpis.total_depts }}</div>
+        <span class="badge" style="background: rgba(217, 119, 6, 0.15); color: #D97706; font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-diagram-3 me-1"></i>Faculties
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Collegiate academic divisions
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 4: Campus Attendance Average -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Campus Attendance</span>
+        <div class="kpi-icon-box" style="background: rgba(5, 150, 105, 0.12); color: #059669; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-calendar2-check-fill"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold text-success" style="font-family: var(--font-display);">{{ kpis.avg_attendance }}%</div>
+        <span class="badge bg-success-subtle text-success" style="font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-arrow-up-right me-1"></i>Term Average
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Overall session student presence
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     ROW 2: PERFORMANCE ANALYTICS & STAFF DISPATCH CONSOLE (8 : 4 Grid)
+     ==================================================================== -->
+<div class="row g-4 mb-4">
+  <!-- Left: Main Chart Station (8 cols) -->
+  <div class="col-lg-8 animate-stagger">
+    <div class="glass-card p-4 h-100" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+      <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+        <div>
+          <h5 class="fw-bold mb-1" style="font-family: var(--font-display);">
+            <i class="bi bi-bar-chart-line-fill text-primary me-2"></i>Institutional Academic Analytics
+          </h5>
+          <div class="text-secondary small">Course exam score curves, attendance velocity, and faculty distribution</div>
+        </div>
+
+        <!-- Segment Switcher for Chart Modes -->
+        <div class="workbench-segment-switch">
+          <button type="button" class="workbench-segment-btn active" id="btnChartPerf" onclick="switchChartMode('performance')">
+            <i class="bi bi-bar-chart-fill me-1"></i>Exam Marks
+          </button>
+          <button type="button" class="workbench-segment-btn" id="btnChartAtt" onclick="switchChartMode('attendance')">
+            <i class="bi bi-graph-up me-1"></i>Attendance Wave
+          </button>
+          <button type="button" class="workbench-segment-btn" id="btnChartDept" onclick="switchChartMode('departments')">
+            <i class="bi bi-pie-chart-fill me-1"></i>Department Share
+          </button>
+        </div>
+      </div>
+
+      <div style="height: 310px; position: relative;">
+        <canvas id="workbenchMainChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Administrative Operations & Staff Dispatch (4 cols) -->
+  <!-- Note: Individual student dossier removed for Staff/Admin usage -->
+  <div class="col-lg-4 animate-stagger">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+      <div>
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <div class="text-uppercase fw-bold text-secondary" style="font-size: 0.74rem; letter-spacing: 0.06em;">
+            Campus Operations & Dispatch
+          </div>
+          <span class="badge" style="background: rgba(13, 148, 136, 0.12); color: #0D9488; font-size: 0.72rem; font-weight: 600; padding: 4px 8px; border-radius: 12px;">
+            <i class="bi bi-broadcast me-1"></i>System Synced
+          </span>
+        </div>
+
+        <!-- Staff Fast Quick Actions (2x2 Grid) -->
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <a href="{{ url_for('students.index') }}" class="p-2.5 rounded-3 d-flex flex-column align-items-center text-center text-decoration-none h-100" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); transition: all 0.2s ease;">
+              <i class="bi bi-person-plus-fill fs-5 mb-1 text-primary"></i>
+              <span class="small fw-semibold" style="font-size: 0.76rem; color: var(--text-primary);">Admit Student</span>
+              <span class="text-muted" style="font-size: 0.65rem;">New Dossier</span>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="{{ url_for('academic.attendance') }}" class="p-2.5 rounded-3 d-flex flex-column align-items-center text-center text-decoration-none h-100" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); transition: all 0.2s ease;">
+              <i class="bi bi-calendar2-check-fill fs-5 mb-1" style="color: #0D9488;"></i>
+              <span class="small fw-semibold" style="font-size: 0.76rem; color: var(--text-primary);">Take Attendance</span>
+              <span class="text-muted" style="font-size: 0.65rem;">Daily Session</span>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="{{ url_for('academic.marks') }}" class="p-2.5 rounded-3 d-flex flex-column align-items-center text-center text-decoration-none h-100" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); transition: all 0.2s ease;">
+              <i class="bi bi-award-fill fs-5 mb-1" style="color: #D97706;"></i>
+              <span class="small fw-semibold" style="font-size: 0.76rem; color: var(--text-primary);">Submit Grades</span>
+              <span class="text-muted" style="font-size: 0.65rem;">Exam Marks</span>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="{{ url_for('academic.enrollment') }}" class="p-2.5 rounded-3 d-flex flex-column align-items-center text-center text-decoration-none h-100" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); transition: all 0.2s ease;">
+              <i class="bi bi-journal-plus fs-5 mb-1" style="color: #0284C7;"></i>
+              <span class="small fw-semibold" style="font-size: 0.76rem; color: var(--text-primary);">Enroll Course</span>
+              <span class="text-muted" style="font-size: 0.65rem;">Course Mapping</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Universal Student Record Lookup For Staff -->
+        <form method="GET" action="{{ url_for('students.portal') }}" class="mb-3">
+          <label class="form-label mb-1 fw-semibold" style="font-size: 0.75rem; color: var(--text-secondary);">
+            <i class="bi bi-search me-1"></i>STUDENT PIN / RECORD INQUIRY
+          </label>
+          <div class="input-group">
+            <input type="text" name="student_id" class="form-glass-control" placeholder="Enter Roll No e.g. 26MLA08013" required autocomplete="off" style="font-size: 0.85rem;">
+            <button type="submit" class="btn btn-primary-glass px-3" title="Inquire Student Record">
+              <i class="bi bi-arrow-right"></i>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Academic Term Schedule Footnote -->
+      <div class="pt-2 border-top border-secondary border-opacity-10 d-flex align-items-center justify-content-between" style="font-size: 0.75rem;">
+        <span class="text-muted"><i class="bi bi-clock-history me-1"></i>Term: Fall 2026 (Week 12)</span>
+        <span class="fw-semibold text-primary">Office of the Registrar</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     ROW 3: ADMINISTRATIVE AUDIT TRAIL & DEPARTMENTAL DISTRIBUTION (6 : 6 Grid)
+     ==================================================================== -->
+<div class="row g-4">
+  <!-- Left: Administrative Activity Audit Trail -->
+  <div class="col-lg-6 animate-stagger">
+    <div class="glass-card p-4 h-100" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h5 class="fw-bold mb-0" style="font-family: var(--font-display);">
+            <i class="bi bi-clock-history text-primary me-2"></i>Administrative Activity Trail
+          </h5>
+          <div class="text-secondary small">Real-time institutional record changes & lifecycle operations</div>
+        </div>
+        <span class="badge" style="background: rgba(2, 132, 199, 0.1); color: var(--accent-primary); font-size: 0.72rem; font-weight: 600; padding: 4px 8px; border-radius: 12px;">
+          Live Logging
+        </span>
+      </div>
+
+      <div class="list-group list-group-flush">
+        {% for log in audit_logs %}
+          <div class="list-group-item d-flex align-items-center justify-content-between px-0 py-2.5 border-0 border-bottom border-secondary border-opacity-10 bg-transparent">
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge {% if log.action == 'INSERT' %}bg-success-subtle text-success{% elif log.action == 'UPDATE' %}bg-warning-subtle text-warning{% elif log.action == 'DELETE' %}bg-danger-subtle text-danger{% else %}bg-info-subtle text-info{% endif %} rounded-pill px-2.5 py-1" style="font-size: 0.7rem; font-weight: 600;">
+                {{ log.action }}
+              </span>
+              <div>
+                <div class="small fw-semibold" style="font-size: 0.84rem; color: var(--text-primary);">{{ log.details or (log.table_name ~ ' #' ~ log.record_id) }}</div>
+                <div class="text-muted" style="font-size: 0.72rem;">Table: {{ log.table_name }} &bull; Record #{{ log.record_id }}</div>
+              </div>
+            </div>
+            <span class="small text-muted" style="font-size: 0.74rem;">{{ log.performed_at.strftime('%H:%M:%S') if log.performed_at else '' }}</span>
+          </div>
+        {% else %}
+          <div class="text-center py-4 text-muted small">
+            <i class="bi bi-shield-check fs-3 d-block mb-2 text-primary"></i>
+            Audit logging active. Student lifecycle and course registration actions are automatically recorded here.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Departmental Student Distribution -->
+  <div class="col-lg-6 animate-stagger">
+    <div class="glass-card p-4 h-100" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h5 class="fw-bold mb-0" style="font-family: var(--font-display);">
+            <i class="bi bi-buildings text-primary me-2"></i>Departmental Distribution
+          </h5>
+          <div class="text-secondary small">Student matriculation share across collegiate faculties</div>
+        </div>
+        <a href="{{ url_for('departments.index') }}" class="small text-decoration-none fw-semibold" style="color: var(--accent-primary); font-size: 0.78rem;">
+          VIEW DEPARTMENTS <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+      </div>
+
+      <div class="d-flex flex-column gap-2.5">
+        {% for dept in dept_summary %}
+          <div class="p-3 rounded-3 d-flex align-items-center justify-content-between" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+            <div class="d-flex align-items-center gap-2.5">
+              <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(2, 132, 199, 0.12); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+                <i class="bi bi-building"></i>
+              </div>
+              <div>
+                <span class="fw-semibold small d-block" style="font-size: 0.88rem; color: var(--text-primary);">{{ dept.dept_name }}</span>
+                <span class="text-muted" style="font-size: 0.72rem;">Academic Faculty</span>
+              </div>
+            </div>
+            <span class="badge px-2.5 py-1.5" style="background: rgba(2, 132, 199, 0.15); color: var(--accent-primary); font-size: 0.74rem; font-weight: 600; border-radius: 12px;">
+              {{ dept.student_count }} Students
+            </span>
+          </div>
+        {% else %}
+          <div class="text-center py-4 text-muted small">
+            <i class="bi bi-buildings fs-3 d-block mb-2 text-primary"></i>
+            No collegiate departments registered yet.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let currentChart = null;
+let telemetryData = null;
+
+function renderChart(type, data, options) {
+  const canvas = document.getElementById('workbenchMainChart');
+  if (!canvas) return;
+  if (currentChart) currentChart.destroy();
+  currentChart = new Chart(canvas, { type, data, options });
+}
+
+function switchChartMode(mode) {
+  document.querySelectorAll('.workbench-segment-btn').forEach(btn => btn.classList.remove('active'));
+  if (mode === 'performance') document.getElementById('btnChartPerf').classList.add('active');
+  if (mode === 'attendance') document.getElementById('btnChartAtt').classList.add('active');
+  if (mode === 'departments') document.getElementById('btnChartDept').classList.add('active');
+
+  if (!telemetryData) return;
+
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const gridColor = isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(17, 40, 54, 0.06)';
+  const textColor = isDark ? '#BDCBD3' : '#355365';
+  const canvas = document.getElementById('workbenchMainChart');
+  const ctx = canvas ? canvas.getContext('2d') : null;
+
+  if (mode === 'performance') {
+    const labels = telemetryData.course_performance?.labels?.length ? telemetryData.course_performance.labels : ['CS101 Intro Computing', 'CYB201 Network Defense', 'CYB301 Cryptography', 'IT301 Cloud Infra'];
+    const scores = telemetryData.course_performance?.data?.length ? telemetryData.course_performance.data : [88.5, 96.2, 91.0, 84.5];
+
+    let barGradient = isDark ? 'rgba(56, 189, 248, 0.85)' : 'rgba(2, 132, 199, 0.85)';
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, 300);
+      grad.addColorStop(0, '#0284C7');
+      grad.addColorStop(1, '#0D9488');
+      barGradient = grad;
+    }
+
+    renderChart('bar', {
+      labels: labels,
+      datasets: [{
+        label: 'Course Exam Average (0-100)',
+        data: scores,
+        backgroundColor: barGradient,
+        borderColor: '#0284C7',
+        borderWidth: 1.5,
+        borderRadius: 8
+      }]
+    }, {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, max: 100, grid: { color: gridColor }, ticks: { color: textColor } },
+        x: { grid: { display: false }, ticks: { color: textColor } }
+      }
+    });
+  } else if (mode === 'attendance') {
+    const labels = telemetryData.attendance_trend?.labels?.length ? telemetryData.attendance_trend.labels : ['Nov 19', 'Nov 20', 'Nov 21', 'Nov 22', 'Nov 23'];
+    const rates = telemetryData.attendance_trend?.data?.length ? telemetryData.attendance_trend.data : [92.0, 95.5, 91.0, 97.8, 95.2];
+
+    let lineFill = 'rgba(2, 132, 199, 0.12)';
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, 300);
+      grad.addColorStop(0, 'rgba(2, 132, 199, 0.3)');
+      grad.addColorStop(1, 'rgba(13, 148, 136, 0.02)');
+      lineFill = grad;
+    }
+
+    renderChart('line', {
+      labels: labels,
+      datasets: [{
+        label: 'Attendance Rate (%)',
+        data: rates,
+        borderColor: '#0284C7',
+        backgroundColor: lineFill,
+        fill: true,
+        tension: 0.35,
+        borderWidth: 3,
+        pointBackgroundColor: '#0D9488',
+        pointBorderColor: '#FFFFFF',
+        pointBorderWidth: 2,
+        pointRadius: 5
+      }]
+    }, {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { min: 60, max: 100, grid: { color: gridColor }, ticks: { color: textColor } },
+        x: { grid: { color: gridColor }, ticks: { color: textColor } }
+      }
+    });
+  } else if (mode === 'departments') {
+    const labels = telemetryData.dept_distribution?.labels?.length ? telemetryData.dept_distribution.labels : ['Cybersecurity Engineering', 'Computer Science', 'Information Systems'];
+    const counts = telemetryData.dept_distribution?.data?.length ? telemetryData.dept_distribution.data : [18, 12, 8];
+
+    renderChart('doughnut', {
+      labels: labels,
+      datasets: [{
+        data: counts,
+        backgroundColor: ['#0284C7', '#0D9488', '#0EA5E9', '#D97706', '#14B8A6'],
+        borderColor: isDark ? '#0E222D' : '#FAF7F2',
+        borderWidth: 3
+      }]
+    }, {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, padding: 12 } }
+      },
+      cutout: '68%'
+    });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  fetch('/api/dashboard-charts')
+    .then(res => res.json())
+    .then(data => {
+      telemetryData = data;
+      switchChartMode('performance');
+    })
+    .catch(err => {
+      console.warn('Chart data fetch fallback active', err);
+      telemetryData = {
+        course_performance: { labels: ['CYB201 Defense', 'CYB301 Crypto', 'CS101 Computing', 'IT301 Cloud'], data: [96.2, 91.0, 88.5, 84.5] },
+        attendance_trend: { labels: ['Nov 19', 'Nov 20', 'Nov 21', 'Nov 22', 'Nov 23'], data: [92.0, 95.5, 91.0, 97.8, 95.2] },
+        dept_distribution: { labels: ['Cybersecurity Engineering', 'Computer Science', 'Information Systems'], data: [18, 12, 8] }
+      };
+      switchChartMode('performance');
+    });
+});
+</script>
+{% endblock %}

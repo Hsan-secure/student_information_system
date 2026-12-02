@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+
+{% block title %}Reports & Institutional Analytics{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3 no-print">
+  <div>
+    <h2 class="fw-bold mb-1">Reports & <span style="color: var(--accent-primary);">Analytics Center</span></h2>
+    <p class="text-secondary mb-0 small">Automated marksheet generation, low-attendance alerts (<75%), leaderboards, and pandas CSV exports.</p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <button class="btn-secondary-glass btn-sm" onclick="window.print();">
+      <i class="bi bi-printer-fill me-1"></i>Print Report
+    </button>
+  </div>
+</div>
+
+<!-- ====================================================================
+     NAVIGATION TABS FOR REPORTS
+     ==================================================================== -->
+<ul class="nav nav-pills gap-2 mb-4 no-print flex-wrap">
+  <li class="nav-item">
+    <a class="btn-secondary-glass btn-sm {% if active_tab == 'low_attendance' %}active{% endif %}" href="{{ url_for('reports.index', tab='low_attendance') }}">
+      <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>Low Attendance (<75%)
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="btn-secondary-glass btn-sm {% if active_tab == 'leaderboard' %}active{% endif %}" href="{{ url_for('reports.index', tab='leaderboard') }}">
+      <i class="bi bi-trophy-fill text-warning me-1"></i>Top Performers Leaderboard
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="btn-secondary-glass btn-sm {% if active_tab == 'marksheet' %}active{% endif %}" href="{{ url_for('reports.index', tab='marksheet') }}">
+      <i class="bi bi-file-earmark-spreadsheet-fill text-indigo me-1"></i>Individual Marksheet
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="btn-secondary-glass btn-sm {% if active_tab == 'course_att' %}active{% endif %}" href="{{ url_for('reports.index', tab='course_att') }}">
+      <i class="bi bi-calendar2-range-fill text-cyan me-1"></i>Course-wise Attendance
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="btn-secondary-glass btn-sm {% if active_tab == 'departments' %}active{% endif %}" href="{{ url_for('reports.index', tab='departments') }}">
+      <i class="bi bi-diagram-3-fill text-emerald me-1"></i>Department Highlights
+    </a>
+  </li>
+</ul>
+
+<!-- ====================================================================
+     TAB 1: LOW ATTENDANCE ALERT LIST (<75%)
+     ==================================================================== -->
+{% if active_tab == 'low_attendance' %}
+<div class="glass-card p-4 animate-stagger">
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h5 class="fw-bold mb-0 text-danger"><i class="bi bi-bell-fill me-2"></i>Critical Attendance Deficit Alert (< 75%)</h5>
+      <span class="text-secondary small">Identifies students at risk of course debarment or academic probation</span>
+    </div>
+    <a href="{{ url_for('reports.export_csv', type='low_attendance') }}" class="btn-primary-glass btn-sm">
+      <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Export CSV (pandas)
+    </a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table dataTable init-datatable align-middle">
+      <thead>
+        <tr>
+          <th>Student</th>
+          <th>Student ID</th>
+          <th>Course</th>
+          <th>Total Classes</th>
+          <th>Attended</th>
+          <th>Percentage</th>
+          <th class="text-end">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in low_attendance_list %}
+        <tr>
+          <td>
+            <strong class="text-light">{{ a.full_name }}</strong>
+            <div class="small text-secondary">{{ a.email }}</div>
+          </td>
+          <td class="mono text-indigo fw-bold">{{ a.student_id }}</td>
+          <td>
+            <span class="mono fw-bold text-cyan">{{ a.course_code }}</span>
+            <div class="small text-secondary">{{ a.course_title }}</div>
+          </td>
+          <td class="mono">{{ a.total_sessions }}</td>
+          <td class="mono text-danger fw-bold">{{ a.attended_sessions }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <span class="mono fw-bold text-danger">{{ a.attendance_pct }}%</span>
+              <div class="progress flex-grow-1" style="height: 6px; background: rgba(255,255,255,0.1);">
+                <div class="progress-bar bg-danger" style="width: {{ a.attendance_pct }}%;"></div>
+              </div>
+            </div>
+          </td>
+          <td class="text-end">
+            <!-- Glowing Crimson Glass Badge -->
+            <span class="badge bg-danger-subtle text-danger border border-danger border-opacity-50 px-3 py-2 rounded-pill fw-bold" style="box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);">
+              <i class="bi bi-exclamation-octagon-fill me-1"></i>Debarment Risk
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================
+     TAB 2: TOP PERFORMERS LEADERBOARD
+     ==================================================================== -->
+{% if active_tab == 'leaderboard' %}
+<div class="glass-card p-4 animate-stagger">
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h5 class="fw-bold mb-0 text-warning"><i class="bi bi-trophy-fill me-2"></i>Dean's Honor Roll & Academic Leaderboard</h5>
+      <span class="text-secondary small">Ranked by weighted total exam performance across midterms and finals</span>
+    </div>
+    <a href="{{ url_for('reports.export_csv', type='leaderboard') }}" class="btn-primary-glass btn-sm">
+      <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Export CSV (pandas)
+    </a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table dataTable align-middle">
+      <thead>
+        <tr>
+          <th style="width: 80px;">Rank</th>
+          <th>Candidate</th>
+          <th>Student ID</th>
+          <th>Department</th>
+          <th>Courses Enrolled</th>
+          <th class="text-end">Weighted GPA Score</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in leaderboard %}
+        <tr>
+          <td>
+            {% if loop.index == 1 %}
+              <span class="badge bg-warning text-dark px-2 py-1 rounded-pill fw-bold"><i class="bi bi-trophy-fill me-1"></i>1st</span>
+            {% elif loop.index == 2 %}
+              <span class="badge bg-light text-dark px-2 py-1 rounded-pill fw-bold">2nd</span>
+            {% elif loop.index == 3 %}
+              <span class="badge bg-secondary text-light px-2 py-1 rounded-pill fw-bold">3rd</span>
+            {% else %}
+              <span class="mono text-muted ms-2">#{{ loop.index }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex align-items-center gap-3">
+              <img src="{% if s.photo_path %}{{ url_for('static', filename=s.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+                   alt="{{ s.full_name }}" 
+                   class="rounded-circle" 
+                   style="width: 36px; height: 36px; object-fit: cover;"
+                   onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+              <a href="{{ url_for('students.profile', student_id=s.student_id) }}" class="fw-bold text-light text-decoration-none">
+                {{ s.full_name }}
+              </a>
+            </div>
+          </td>
+          <td class="mono fw-semibold text-indigo">{{ s.student_id }}</td>
+          <td><span class="text-secondary">{{ s.dept_name }}</span></td>
+          <td>
+            <span class="badge bg-indigo-subtle text-indigo px-3 py-1 rounded-pill mono">
+              {{ s.courses_enrolled }} Courses
+            </span>
+          </td>
+          <td class="text-end">
+            <span class="mono fs-5 fw-bold text-success">{{ s.gpa_score }}</span>
+            <span class="text-muted small">/100</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================
+     TAB 3: INDIVIDUAL MARKSHEET (Stored Procedure: student_marksheet)
+     ==================================================================== -->
+{% if active_tab == 'marksheet' %}
+<div class="glass-card p-4 mb-4 animate-stagger no-print">
+  <form method="GET" action="{{ url_for('reports.index') }}" class="row g-3 align-items-end">
+    <input type="hidden" name="tab" value="marksheet">
+    <div class="col-12 col-md-8">
+      <label class="form-label-glass">Select Student for Official Marksheet *</label>
+      <select name="student_id" class="form-glass-control" required onchange="this.form.submit();">
+        <option value="" disabled {% if not selected_student %}selected{% endif %}>Choose student...</option>
+        {% for s in students %}
+        <option value="{{ s.student_id }}" {% if selected_student == s.student_id %}selected{% endif %}>
+          {{ s.student_id }} - {{ s.full_name }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4">
+      <button type="submit" class="btn-primary-glass w-100 justify-content-center">
+        <i class="bi bi-search me-1"></i>Generate Marksheet
+      </button>
+    </div>
+  </form>
+</div>
+
+{% if student_details %}
+<div class="glass-card p-4 animate-stagger">
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <h4 class="fw-bold mb-1 text-light">{{ student_details.full_name }} — Academic Transcript</h4>
+      <span class="text-secondary small mono">ID: {{ student_details.student_id }} • Faculty: {{ student_details.dept_name }}</span>
+    </div>
+    <a href="{{ url_for('reports.export_csv', type='marksheet', student_id=selected_student) }}" class="btn-primary-glass btn-sm no-print">
+      <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Export CSV (pandas)
+    </a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table dataTable align-middle">
+      <thead>
+        <tr>
+          <th>Course Code</th>
+          <th>Title</th>
+          <th>Semester</th>
+          <th>Credits</th>
+          <th>Midterm (40%)</th>
+          <th>Final (60%)</th>
+          <th>Weighted Total</th>
+          <th>Grade</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in marksheet_records %}
+        <tr>
+          <td class="mono fw-bold text-cyan">{{ m.course_code }}</td>
+          <td><strong class="text-light">{{ m.course_title }}</strong></td>
+          <td class="mono text-secondary small">{{ m.semester }}</td>
+          <td class="mono">{{ m.credits }}</td>
+          <td class="mono">{{ m.midterm_score if m.midterm_score is not none else '—' }}</td>
+          <td class="mono">{{ m.final_score if m.final_score is not none else '—' }}</td>
+          <td class="mono fw-bold text-light">{{ m.weighted_total if m.weighted_total is not none else '—' }}</td>
+          <td>
+            <span class="badge {% if m.letter_grade in ('A+', 'A') %}bg-success-subtle text-success{% elif m.letter_grade in ('B', 'C') %}bg-info-subtle text-info{% elif m.letter_grade == 'D' %}bg-warning-subtle text-warning{% elif m.letter_grade == 'F' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-secondary{% endif %} px-2 py-1 rounded-pill fw-bold">
+              {{ m.letter_grade }}
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<!-- ====================================================================
+     TAB 4: COURSE-WISE ATTENDANCE ROSTER
+     ==================================================================== -->
+{% if active_tab == 'course_att' %}
+<div class="glass-card p-4 mb-4 animate-stagger no-print">
+  <form method="GET" action="{{ url_for('reports.index') }}" class="row g-3 align-items-end">
+    <input type="hidden" name="tab" value="course_att">
+    <div class="col-12 col-md-8">
+      <label class="form-label-glass">Select Course *</label>
+      <select name="course_code" class="form-glass-control" required onchange="this.form.submit();">
+        <option value="" disabled {% if not selected_course %}selected{% endif %}>Choose course...</option>
+        {% for c in courses %}
+        <option value="{{ c.course_code }}" {% if selected_course == c.course_code %}selected{% endif %}>
+          {{ c.course_code }} - {{ c.title }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4">
+      <button type="submit" class="btn-primary-glass w-100 justify-content-center">
+        <i class="bi bi-filter me-1"></i>Load Course Attendance
+      </button>
+    </div>
+  </form>
+</div>
+
+{% if selected_course %}
+<div class="glass-card p-4 animate-stagger">
+  <h5 class="fw-bold mb-3">Attendance Roster for <span class="text-cyan">{{ selected_course }}</span></h5>
+  <div class="table-responsive">
+    <table class="table dataTable align-middle">
+      <thead>
+        <tr>
+          <th>Student</th>
+          <th>Student ID</th>
+          <th>Total Sessions</th>
+          <th>Attended</th>
+          <th>Percentage</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ca in course_attendance %}
+        <tr>
+          <td><strong class="text-light">{{ ca.full_name }}</strong></td>
+          <td class="mono text-indigo fw-bold">{{ ca.student_id }}</td>
+          <td class="mono">{{ ca.total_classes }}</td>
+          <td class="mono">{{ ca.attended_classes }}</td>
+          <td>
+            <span class="mono fw-bold {% if ca.attendance_pct >= 75 %}text-success{% else %}text-danger{% endif %}">
+              {{ ca.attendance_pct }}%
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<!-- ====================================================================
+     TAB 5: DEPARTMENT SUMMARY
+     ==================================================================== -->
+{% if active_tab == 'departments' %}
+<div class="glass-card p-4 animate-stagger">
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h5 class="fw-bold mb-0">Departmental Intelligence Metrics</h5>
+      <span class="text-secondary small">Aggregate metrics across academic faculties</span>
+    </div>
+    <a href="{{ url_for('reports.export_csv', type='departments') }}" class="btn-primary-glass btn-sm">
+      <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Export CSV (pandas)
+    </a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table dataTable align-middle">
+      <thead>
+        <tr>
+          <th>Department</th>
+          <th>Head</th>
+          <th>Student Headcount</th>
+          <th>Course Offerings</th>
+          <th>Average Examination Score</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in departments_summary %}
+        <tr>
+          <td><strong class="text-light">{{ d.dept_name }}</strong></td>
+          <td><span class="text-secondary">{{ d.dept_head or 'Unassigned' }}</span></td>
+          <td class="mono text-indigo fw-bold">{{ d.student_count }} Students</td>
+          <td class="mono text-cyan fw-bold">{{ d.course_count }} Courses</td>
+          <td class="mono text-warning fw-bold">{{ d.avg_mark if d.avg_mark is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+
+{% block title %}HOD Executive Command Center{% endblock %}
+
+{% block content %}
+<!-- ====================================================================
+     HOD COMMAND CENTER HERO HEADER
+     ==================================================================== -->
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4 animate-stagger">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill mono" style="font-size: 0.72rem;">
+        <i class="bi bi-shield-fill-check me-1"></i>HEAD OF DEPARTMENT • MASTER GOVERNANCE
+      </span>
+    </div>
+    <h2 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
+      HOD <span style="color: var(--accent-primary);">Executive Command Center</span>
+    </h2>
+    <p class="text-secondary small mb-0">
+      Unified oversight over all students, faculty staff, departments, curriculum velocity, physical ID verification &amp; live audit trails.
+    </p>
+  </div>
+
+  <div class="d-flex align-items-center gap-2 flex-wrap no-print">
+    <!-- Department Filter -->
+    <form method="GET" action="{{ url_for('hod.index') }}" class="d-flex align-items-center gap-2">
+      <select name="dept_id" class="form-glass-control form-control-sm" onchange="this.form.submit()" style="min-width: 210px;">
+        <option value="">All Departments ({{ kpis.total_departments }})</option>
+        {% for d in departments %}
+        <option value="{{ d.dept_id }}" {% if dept_filter|string == d.dept_id|string %}selected{% endif %}>
+          {{ d.dept_name }}
+        </option>
+        {% endfor %}
+      </select>
+      <input type="hidden" name="filter" value="{{ standing_filter }}">
+    </form>
+
+    {% if session.get('role') == 'HOD' %}
+    <button type="button" class="btn-primary-glass btn-sm" data-bs-toggle="modal" data-bs-target="#addStaffModal">
+      <i class="bi bi-person-plus-fill me-1"></i>Add Faculty / Staff
+    </button>
+    {% endif %}
+
+    <a href="{{ url_for('faculty.attendance_logs') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-clipboard2-pulse me-1 text-info"></i>Attendance Logs
+    </a>
+
+    <a href="{{ url_for('hod.export_executive_report', dept_id=dept_filter) }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-file-earmark-spreadsheet me-1 text-success"></i>Export CSV
+    </a>
+  </div>
+</div>
+
+<!-- ====================================================================
+     EXECUTIVE KPI BENTO ROW
+     ==================================================================== -->
+<div class="row g-3 mb-4 animate-stagger">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="glass-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary small fw-semibold">Students</span>
+        <i class="bi bi-people-fill text-primary"></i>
+      </div>
+      <div class="fs-3 fw-bold mono">{{ kpis.total_students }}</div>
+      <div class="text-muted" style="font-size: 0.72rem;">Active Dossiers</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="glass-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary small fw-semibold">Faculty &amp; Staff</span>
+        <i class="bi bi-person-video3 text-info"></i>
+      </div>
+      <div class="fs-3 fw-bold mono">{{ kpis.total_staff }}</div>
+      <div class="text-muted" style="font-size: 0.72rem;">{{ kpis.faculty_count }} Faculty Member(s)</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="glass-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary small fw-semibold">Courses</span>
+        <i class="bi bi-book-half text-cyan"></i>
+      </div>
+      <div class="fs-3 fw-bold mono">{{ kpis.total_courses }}</div>
+      <div class="text-muted" style="font-size: 0.72rem;">Across {{ kpis.total_departments }} Dept(s)</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="glass-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary small fw-semibold">Avg Attendance</span>
+        <i class="bi bi-calendar2-check-fill text-success"></i>
+      </div>
+      <div class="fs-3 fw-bold mono {% if kpis.avg_attendance >= 75 %}text-success{% else %}text-warning{% endif %}">
+        {{ kpis.avg_attendance }}%
+      </div>
+      <div class="text-muted" style="font-size: 0.72rem;">75% Exam Threshold</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="glass-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary small fw-semibold">Verified IDs</span>
+        <i class="bi bi-person-vcard-fill text-success"></i>
+      </div>
+      <div class="fs-3 fw-bold mono text-success">{{ kpis.verified_id_count }}</div>
+      <div class="text-muted" style="font-size: 0.72rem;">of {{ kpis.total_students }} Real ID Cards</div>
+    </div>
+  </div>
+
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="glass-card p-3 h-100">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary small fw-semibold">At-Risk Alerts</span>
+        <i class="bi bi-exclamation-triangle-fill text-danger"></i>
+      </div>
+      <div class="fs-3 fw-bold mono {% if kpis.at_risk_count > 0 %}text-danger{% else %}text-success{% endif %}">
+        {{ kpis.at_risk_count }}
+      </div>
+      <div class="text-muted" style="font-size: 0.72rem;">Attendance / Grade Risk</div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     TABBED EXECUTIVE SURVEILLANCE WORKBENCH
+     ==================================================================== -->
+<div class="glass-card p-4 animate-stagger">
+  <ul class="nav nav-pills gap-2 mb-4 flex-wrap" id="hodTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm active" id="hod-students-tab" data-bs-toggle="tab" data-bs-target="#hod-students-pane" type="button" role="tab">
+        <i class="bi bi-people-fill me-1 text-primary"></i>Students Surveillance ({{ students_roster|length }})
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="hod-faculty-tab" data-bs-toggle="tab" data-bs-target="#hod-faculty-pane" type="button" role="tab">
+        <i class="bi bi-person-video3 me-1 text-info"></i>Faculty &amp; Staff Governance ({{ staff_users|length }})
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="hod-depts-tab" data-bs-toggle="tab" data-bs-target="#hod-depts-pane" type="button" role="tab">
+        <i class="bi bi-buildings-fill me-1 text-success"></i>Departments &amp; Courses ({{ courses|length }})
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="hod-audit-tab" data-bs-toggle="tab" data-bs-target="#hod-audit-pane" type="button" role="tab">
+        <i class="bi bi-shield-lock-fill me-1 text-warning"></i>Live Audit Ledger ({{ audit_logs|length }})
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="hodTabsContent">
+    <!-- TAB 1: STUDENTS SURVEILLANCE -->
+    <div class="tab-pane fade show active" id="hod-students-pane" role="tabpanel">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div class="btn-group btn-group-sm" role="group">
+          <a href="{{ url_for('hod.index', dept_id=dept_filter, filter='all') }}"
+             class="btn-secondary-glass btn-sm {% if standing_filter == 'all' %}active{% endif %}">All Students</a>
+          <a href="{{ url_for('hod.index', dept_id=dept_filter, filter='risk') }}"
+             class="btn-secondary-glass btn-sm {% if standing_filter == 'risk' %}active{% endif %}">At-Risk Only</a>
+          <a href="{{ url_for('hod.index', dept_id=dept_filter, filter='scholars') }}"
+             class="btn-secondary-glass btn-sm {% if standing_filter == 'scholars' %}active{% endif %}">Top Scholars</a>
+          <a href="{{ url_for('hod.index', dept_id=dept_filter, filter='pending_id') }}"
+             class="btn-secondary-glass btn-sm {% if standing_filter == 'pending_id' %}active{% endif %}">Pending ID Card</a>
+        </div>
+
+        <a href="{{ url_for('students.index') }}" class="btn-secondary-glass btn-sm">
+          <i class="bi bi-person-lines-fill me-1"></i>Open Full Student Directory
+        </a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table dataTable init-datatable align-middle">
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Department</th>
+              <th>Attendance Velocity</th>
+              <th>Avg Score</th>
+              <th>Grade</th>
+              <th>Standing</th>
+              <th>Physical ID</th>
+              <th class="text-end">Inspect</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in students_roster %}
+            <tr>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <img src="{% if s.photo_path %}{{ url_for('static', filename=s.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}"
+                       alt="{{ s.full_name }}"
+                       class="rounded-circle shadow-sm"
+                       style="width: 36px; height: 36px; object-fit: cover;"
+                       onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+                  <div>
+                    <div class="fw-semibold">{{ s.full_name }}</div>
+                    <div class="mono small text-primary">{{ s.student_id }}</div>
+                  </div>
+                </div>
+              </td>
+              <td><span class="small text-secondary">{{ s.dept_name }}</span></td>
+              <td style="min-width: 150px;">
+                <div class="d-flex justify-content-between small mono mb-1">
+                  <span class="fw-bold {% if s.total_sessions == 0 %}text-secondary{% elif s.attendance_pct >= 75 %}text-success{% else %}text-danger{% endif %}">
+                    {{ s.attendance_pct }}%
+                  </span>
+                  <span class="text-muted">{{ s.attended_sessions }}/{{ s.total_sessions }} Sessions</span>
+                </div>
+                <div class="progress" style="height: 6px; background: rgba(148,163,184,0.18); border-radius: 4px;">
+                  <div class="progress-bar {% if s.total_sessions == 0 %}bg-secondary{% elif s.attendance_pct >= 75 %}bg-success{% else %}bg-danger{% endif %}"
+                       style="width: {{ s.attendance_pct }}%;"></div>
+                </div>
+              </td>
+              <td class="mono fw-bold">{{ s.avg_score if s.avg_score is not none else '—' }}</td>
+              <td>
+                <span class="badge {% if s.letter_grade in ('A+', 'A') %}bg-success-subtle text-success{% elif s.letter_grade in ('B', 'C') %}bg-info-subtle text-primary{% elif s.letter_grade == 'D' %}bg-warning-subtle text-warning{% elif s.letter_grade == 'F' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-secondary{% endif %} px-2 py-1 rounded-pill fw-bold">
+                  {{ s.letter_grade }}
+                </span>
+              </td>
+              <td>
+                <span class="badge bg-{{ s.status_color }}-subtle text-{{ s.status_color }} px-2 py-1 rounded-pill">
+                  {{ s.standing }}
+                </span>
+              </td>
+              <td>
+                {% if s.has_id_card %}
+                <span class="badge bg-success-subtle text-success px-2 py-1 rounded-pill">
+                  <i class="bi bi-patch-check-fill me-1"></i>Verified
+                </span>
+                {% else %}
+                <span class="badge bg-warning-subtle text-warning px-2 py-1 rounded-pill">Pending</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <div class="btn-group btn-group-sm">
+                  <a href="{{ url_for('students.profile', student_id=s.student_id) }}" class="btn-secondary-glass py-1 px-2" title="3D Profile & ID Card">
+                    <i class="bi bi-person-badge text-primary"></i>
+                  </a>
+                  <a href="{{ url_for('students.portal', student_id=s.student_id) }}" class="btn-secondary-glass py-1 px-2" title="Student Self-Service Portal">
+                    <i class="bi bi-box-arrow-up-right text-info"></i>
+                  </a>
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="8" class="text-center py-4 text-secondary">No student records match the current filter.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 2: FACULTY & STAFF GOVERNANCE -->
+    <div class="tab-pane fade" id="hod-faculty-pane" role="tabpanel">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+          <h6 class="fw-bold mb-0">Institutional Faculty, Admin &amp; HOD Accounts</h6>
+          <small class="text-secondary">Monitor staff access clearance, assigned academic oversight scope, and provision new faculty logins.</small>
+        </div>
+        {% if session.get('role') == 'HOD' %}
+        <button type="button" class="btn-primary-glass btn-sm" data-bs-toggle="modal" data-bs-target="#addStaffModal">
+          <i class="bi bi-person-plus-fill me-1"></i>Provision New Account
+        </button>
+        {% endif %}
+      </div>
+
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>User ID</th>
+              <th>Username / Name</th>
+              <th>Assigned Academic Scope</th>
+              <th>Clearance Role</th>
+              <th>Created At</th>
+              {% if session.get('role') == 'HOD' %}
+              <th class="text-end">HOD Governance Actions</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in staff_users %}
+            <tr>
+              <td class="mono text-secondary">#{{ u.user_id }}</td>
+              <td class="fw-bold">
+                <i class="bi {% if u.role == 'HOD' %}bi-shield-fill-check text-primary{% elif u.role == 'Admin' %}bi-person-fill-gear text-info{% else %}bi-person-workspace text-success{% endif %} me-2"></i>
+                {{ u.username }}
+                {% if u.user_id == session.get('user_id') %}
+                <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.65rem;">You</span>
+                {% endif %}
+              </td>
+              <td><span class="small text-secondary">{{ u.assigned_dept }}</span></td>
+              <td>
+                <span class="badge {% if u.role == 'HOD' %}bg-primary-subtle text-primary{% elif u.role == 'Admin' %}bg-info-subtle text-info{% else %}bg-success-subtle text-success{% endif %} px-3 py-1 rounded-pill fw-bold">
+                  {{ u.role }}
+                </span>
+              </td>
+              <td class="mono small text-secondary">{{ u.created_at.strftime('%Y-%m-%d %H:%M') if u.created_at else '—' }}</td>
+              {% if session.get('role') == 'HOD' %}
+              <td class="text-end">
+                <div class="d-inline-flex align-items-center gap-2">
+                  <form method="POST" action="{{ url_for('hod.update_staff_role', user_id=u.user_id) }}" class="d-inline-flex align-items-center gap-1">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="role" class="form-glass-control form-control-sm py-1" style="width: 115px;" onchange="this.form.submit()" {% if u.user_id == session.get('user_id') %}disabled{% endif %}>
+                      <option value="HOD" {% if u.role == 'HOD' %}selected{% endif %}>HOD</option>
+                      <option value="Admin" {% if u.role == 'Admin' %}selected{% endif %}>Admin</option>
+                      <option value="Faculty" {% if u.role == 'Faculty' %}selected{% endif %}>Faculty</option>
+                    </select>
+                  </form>
+                  {% if u.user_id != session.get('user_id') %}
+                  <form method="POST" action="{{ url_for('hod.delete_staff', user_id=u.user_id) }}" class="d-inline" onsubmit="return confirmGlassDelete(this, 'Staff Account {{ u.username }}');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-danger-glass btn-sm py-1 px-2" title="Revoke Access">
+                      <i class="bi bi-trash-fill"></i>
+                    </button>
+                  </form>
+                  {% endif %}
+                </div>
+              </td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: DEPARTMENTS & COURSES OVERSIGHT -->
+    <div class="tab-pane fade" id="hod-depts-pane" role="tabpanel">
+      <h6 class="fw-bold mb-3"><i class="bi bi-buildings me-2 text-primary"></i>Department Health Matrix</h6>
+      <div class="row g-3 mb-4">
+        {% for d in departments %}
+        <div class="col-12 col-md-6 col-xl-4">
+          <div class="p-3 glass-card-subtle h-100">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <div>
+                <div class="fw-bold">{{ d.dept_name }}</div>
+                <div class="small text-secondary"><i class="bi bi-person-badge me-1"></i>Advisor / Head: <strong>{{ d.dept_head or 'Unassigned' }}</strong></div>
+              </div>
+              <span class="badge bg-{{ d.health_color }}-subtle text-{{ d.health_color }} rounded-pill px-2 py-1">{{ d.health_status }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mono pt-2 border-top border-secondary border-opacity-10">
+              <span>{{ d.student_count }} Students</span>
+              <span>{{ d.course_count }} Courses</span>
+              <span>{{ d.avg_attendance_pct }}% Att</span>
+              <span>{{ d.avg_score }} Avg</span>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <h6 class="fw-bold mb-3"><i class="bi bi-journal-code me-2 text-info"></i>Course Delivery &amp; Faculty Monitoring</h6>
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>Course Code</th>
+              <th>Title</th>
+              <th>Department &amp; Faculty Head</th>
+              <th>Enrolled</th>
+              <th>Sessions Held</th>
+              <th>Avg Attendance</th>
+              <th>Avg Score</th>
+              <th class="text-end">Monitor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in courses %}
+            <tr>
+              <td class="mono fw-bold text-primary">{{ c.course_code }}</td>
+              <td>{{ c.title }} <span class="text-muted small">({{ c.credits }} Cr)</span></td>
+              <td>
+                <div class="small">{{ c.dept_name }}</div>
+                <div class="text-muted" style="font-size: 0.72rem;">Head: {{ c.dept_head or '—' }}</div>
+              </td>
+              <td class="mono">{{ c.enrolled_count }}</td>
+              <td class="mono">{{ c.sessions_conducted }}</td>
+              <td class="mono fw-bold {% if c.avg_attendance_pct >= 75 %}text-success{% else %}text-warning{% endif %}">{{ c.avg_attendance_pct }}%</td>
+              <td class="mono fw-bold">{{ c.avg_score }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('faculty.index', course_code=c.course_code) }}" class="btn-secondary-glass btn-sm py-1 px-2">
+                  <i class="bi bi-person-video3 me-1"></i>Faculty Desk
+                </a>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="8" class="text-center py-4 text-secondary">No courses registered.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: LIVE AUDIT LEDGER -->
+    <div class="tab-pane fade" id="hod-audit-pane" role="tabpanel">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h6 class="fw-bold mb-0">Live Institutional Audit Ledger</h6>
+          <small class="text-secondary">Immutable trigger-driven log of all staff &amp; faculty database activity.</small>
+        </div>
+        <span class="badge bg-warning-subtle text-warning mono px-3 py-1 rounded-pill">Latest 20 Events</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Action</th>
+              <th>Table</th>
+              <th>Record PK</th>
+              <th>Details</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in audit_logs %}
+            <tr>
+              <td class="mono small text-secondary">#{{ log.log_id }}</td>
+              <td>
+                <span class="badge {% if log.action == 'INSERT' %}bg-success-subtle text-success{% elif log.action == 'UPDATE' %}bg-info-subtle text-info{% else %}bg-danger-subtle text-danger{% endif %} mono px-2 py-1">
+                  {{ log.action }}
+                </span>
+              </td>
+              <td class="mono small fw-semibold">{{ log.table_name }}</td>
+              <td class="mono small text-primary">{{ log.record_id }}</td>
+              <td class="small text-secondary">{{ log.details or '—' }}</td>
+              <td class="mono small text-muted">{{ log.performed_at.strftime('%Y-%m-%d %H:%M:%S') if log.performed_at else '—' }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="text-center py-4 text-secondary">No audit events recorded yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if session.get('role') == 'HOD' %}
+<!-- ====================================================================
+     PROVISION FACULTY / STAFF ACCOUNT MODAL
+     ==================================================================== -->
+<div class="modal fade no-print" id="addStaffModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content glass-modal border-0">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill me-2 text-primary"></i>Provision Faculty / Staff Account</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="{{ url_for('hod.add_staff') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label-glass">Staff Username / Name *</label>
+            <input type="text" name="username" class="form-glass-control" placeholder="e.g. Dr. Ramesh" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label-glass">Password *</label>
+            <input type="password" name="password" class="form-glass-control" placeholder="Minimum 6 characters" minlength="4" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label-glass">Governance Role *</label>
+            <select name="role" class="form-glass-control" required>
+              <option value="Faculty" selected>Faculty (Course &amp; Student Monitoring)</option>
+              <option value="Admin">Admin (Registrar &amp; Data Operations)</option>
+              <option value="HOD">HOD (Master Institutional Oversight)</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary-glass" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn-primary-glass">Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

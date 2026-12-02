@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+
+{% block title %}HOD Executive Gateway | MITS SIS{% endblock %}
+
+{% block extra_head %}
+<style>
+  .content-body {
+    padding: 0 !important;
+  }
+
+  .executive-header {
+    display: none !important;
+  }
+
+  .gateway-wrapper {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--bg-canvas);
+    background-image:
+      radial-gradient(circle at 15% 20%, rgba(2, 132, 199, 0.14) 0%, transparent 45%),
+      radial-gradient(circle at 85% 80%, rgba(13, 148, 136, 0.12) 0%, transparent 45%);
+    background-attachment: fixed;
+    padding: 24px 20px;
+  }
+
+  .gateway-top-bar {
+    max-width: 1040px;
+    margin: 0 auto 20px auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 40px;
+    padding: 8px 20px;
+    box-shadow: 0 4px 18px rgba(17, 40, 54, 0.05);
+  }
+
+  .gateway-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--text-primary);
+  }
+
+  .gateway-brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0284C7 0%, #0D9488 100%);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
+  }
+
+  .gateway-brand-text {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.15rem;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+
+  .gateway-brand-text span {
+    color: var(--accent-primary);
+  }
+
+  .gateway-main-container {
+    max-width: 1040px;
+    margin: auto;
+    width: 100%;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 24px;
+    box-shadow: 0 12px 40px -8px rgba(17, 40, 54, 0.08);
+    overflow: hidden;
+  }
+
+  .student-stage-column {
+    background:
+      radial-gradient(circle at 50% 34%, rgba(2, 132, 199, 0.14) 0%, transparent 62%),
+      radial-gradient(circle at 50% 86%, rgba(13, 148, 136, 0.10) 0%, transparent 55%),
+      var(--bg-surface-elevated);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    padding: 30px 24px;
+    overflow: hidden;
+  }
+
+  .stage-top-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border-radius: 20px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 4px 16px rgba(17, 40, 54, 0.08);
+    font-family: var(--font-main);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    z-index: 10;
+  }
+
+  .student-stage-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 360px;
+    height: 345px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 6px 0;
+  }
+
+  .student-avatar-model {
+    max-height: 332px;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 16px 28px rgba(17, 40, 54, 0.22));
+    animation: gentleFloat 5s ease-in-out infinite;
+    z-index: 5;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: high-quality;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: translateZ(0);
+    will-change: transform;
+  }
+
+  [data-theme="dark"] .student-avatar-model {
+    filter: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.58));
+  }
+
+  .student-stage-shadow {
+    position: absolute;
+    bottom: 6px;
+    width: 210px;
+    height: 20px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(17, 40, 54, 0.24) 0%, transparent 72%);
+    filter: blur(5px);
+    animation: shadowPulse 5s ease-in-out infinite;
+    z-index: 2;
+  }
+
+  [data-theme="dark"] .student-stage-shadow {
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, transparent 72%);
+  }
+
+  .student-stage-glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 265px;
+    height: 265px;
+    border-radius: 50%;
+    background: radial-gradient(circle at center, rgba(2, 132, 199, 0.22) 0%, rgba(13, 148, 136, 0.09) 50%, transparent 75%);
+    filter: blur(18px);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  @keyframes gentleFloat {
+    0%, 100% { transform: translateY(0px) translateZ(0); }
+    50% { transform: translateY(-7px) translateZ(0); }
+  }
+
+  @keyframes shadowPulse {
+    0%, 100% { transform: scale(1); opacity: 0.8; }
+    50% { transform: scale(0.86); opacity: 0.45; }
+  }
+
+  .stage-bottom-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 2px 10px rgba(17, 40, 54, 0.06);
+    font-family: var(--font-main);
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .portal-console-column {
+    padding: 40px 38px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--bg-surface);
+  }
+
+  .form-control-academic {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: 0.92rem;
+    transition: all 0.2s ease;
+  }
+
+  .form-control-academic:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+    background: var(--bg-surface);
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  }
+
+  .btn-gateway-submit {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #0284C7 0%, #0D9488 100%);
+    color: #FFFFFF;
+    font-family: var(--font-main);
+    font-size: 0.94rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+    transition: all 0.2s ease;
+  }
+
+  .btn-gateway-submit:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.45);
+  }
+
+  .gateway-footer {
+    max-width: 1040px;
+    margin: 20px auto 0 auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="gateway-wrapper">
+
+  <!-- 1. FLOATING TOP BRAND ISLAND -->
+  <header class="gateway-top-bar" data-aos="fade-down">
+    <a href="{{ url_for('hod.hod_login') }}" class="gateway-brand">
+      <div class="gateway-brand-icon">
+        <i class="bi bi-shield-fill-check"></i>
+      </div>
+      <div class="gateway-brand-text">MITS <span>SIS</span></div>
+    </a>
+
+    <div class="d-flex align-items-center gap-3">
+      <div class="d-none d-sm-flex align-items-center gap-2">
+        <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: #0284C7; font-size: 0.72rem; font-weight: 600; padding: 4px 10px; border-radius: 20px;">
+          <i class="bi bi-lock-fill me-1"></i>Restricted HOD Governance
+        </span>
+        <span class="text-muted small">&bull; Executive Clearance</span>
+      </div>
+
+      <button type="button" id="hodThemeToggle" class="header-icon-btn" style="width: 32px; height: 32px;" title="Switch Theme">
+        <i class="bi bi-sun-fill" style="font-size: 0.9rem;"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- 2. CENTER GATEWAY CARD (3D HOD Avatar Stage + Secure Login Console) -->
+  <div class="gateway-main-container">
+    <div class="row g-0">
+
+      <!-- LEFT COLUMN: Accurate 3D HOD Character Showcase -->
+      <div class="col-lg-5 student-stage-column">
+        <div class="stage-top-pill">
+          <i class="bi bi-shield-fill-check text-primary"></i>
+          <span>Head of Department (HOD)</span>
+        </div>
+
+        <div class="student-stage-viewport">
+          <div class="student-stage-glow"></div>
+          <div class="student-stage-shadow"></div>
+          <img src="{{ url_for('static', filename='img/hod_3d_avatar.webp') }}"
+               alt="3D Head of Department Avatar"
+               class="student-avatar-model">
+        </div>
+
+        <div class="text-center w-100 px-3">
+          <h6 class="fw-bold mb-1" style="font-family: var(--font-display); color: var(--text-primary); font-size: 0.98rem; letter-spacing: -0.01em;">
+            HOD Executive Directorate
+          </h6>
+          <p class="text-secondary small mb-2" style="font-size: 0.76rem; line-height: 1.45;">
+            Master institutional oversight for student dossiers, faculty governance, official ID verification &amp; live audit trails.
+          </p>
+          <div class="stage-bottom-pill">
+            <i class="bi bi-shield-lock-fill me-1" style="color: #0D9488;"></i>
+            <span>CSE CyberSecurity &bull; Master Hub</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Secure HOD Authentication Console -->
+      <div class="col-lg-7 portal-console-column">
+        <div>
+          <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-3" style="background: rgba(2, 132, 199, 0.1); color: var(--accent-primary); font-size: 0.75rem; font-weight: 700;">
+            <i class="bi bi-key-fill"></i>
+            <span>ISOLATED HOD COMMAND PORTAL</span>
+          </div>
+
+          <h3 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
+            HOD Governance Sign In
+          </h3>
+          <p class="text-secondary small mb-4" style="font-size: 0.86rem;">
+            Authenticate with Head of Department credentials to monitor all students, faculty staff, courses &amp; audit logs.
+          </p>
+
+          <form method="POST" action="{{ url_for('hod.hod_login') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="mb-3">
+              <label for="hodUsername" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
+                HOD USERNAME *
+              </label>
+              <input type="text" id="hodUsername" name="username" class="form-control-academic" placeholder="Enter HOD username" required autofocus autocomplete="username">
+            </div>
+
+            <div class="mb-4">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label for="hodPassword" class="form-label small fw-semibold mb-0" style="font-size: 0.78rem; color: var(--text-secondary);">
+                  SECURITY PASSWORD *
+                </label>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" style="font-size: 0.74rem;" onclick="toggleHodPw()">
+                  <i class="bi bi-eye" id="hodPwIcon"></i> Show
+                </button>
+              </div>
+              <input type="password" id="hodPassword" name="password" class="form-control-academic" placeholder="••••••••••••" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" class="btn-gateway-submit mb-4">
+              <i class="bi bi-shield-check"></i>
+              <span>Authenticate to HOD Command Center</span>
+              <i class="bi bi-arrow-right"></i>
+            </button>
+          </form>
+        </div>
+
+        <div class="pt-3 border-top border-secondary border-opacity-10 d-flex align-items-center justify-content-between text-muted" style="font-size: 0.76rem;">
+          <a href="{{ url_for('auth.login') }}" class="text-decoration-none text-secondary fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i>Back to Staff &amp; Student Login
+          </a>
+          <span><i class="bi bi-shield-lock-fill text-success me-1"></i>HOD Clearance Only</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 3. SUBTLE FOOTER -->
+  <footer class="gateway-footer">
+    <div>&copy; 2026 MITS Academic Information System. All rights reserved.</div>
+    <div>Office of the Head of Department &bull; Executive Control</div>
+  </footer>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleHodPw() {
+  const input = document.getElementById('hodPassword');
+  const icon = document.getElementById('hodPwIcon');
+  if (!input) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    if (icon) icon.className = 'bi bi-eye-slash';
+  } else {
+    input.type = 'password';
+    if (icon) icon.className = 'bi bi-eye';
+  }
+}
+
+(function initHodThemeToggle() {
+  const btn = document.getElementById('hodThemeToggle');
+  if (!btn) return;
+  const syncIcon = () => {
+    const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const icon = btn.querySelector('i');
+    if (icon) icon.className = theme === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill';
+  };
+  syncIcon();
+  btn.addEventListener('click', () => {
+    const curr = document.documentElement.getAttribute('data-theme') || 'dark';
+    const next = curr === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('epics_theme_v2', next);
+      localStorage.setItem('epics_theme', next);
+    } catch (e) {}
+    syncIcon();
+  });
+})();
+</script>
+{% endblock %}

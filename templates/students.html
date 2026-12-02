@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+
+{% block title %}Students Directory{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <h2 class="fw-bold mb-1">Students <span style="color: var(--accent-primary);">Directory</span></h2>
+    <p class="text-secondary mb-0 small">Comprehensive academic records, biometric avatars, department affiliations, and profiles.</p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <!-- View Switcher (Grid vs Table) -->
+    <div class="btn-group" role="group">
+      <button id="viewToggleCard" class="btn-secondary-glass btn-sm active" title="3D Card Grid View">
+        <i class="bi bi-grid-fill"></i>
+      </button>
+      <button id="viewToggleTable" class="btn-secondary-glass btn-sm" title="DataTables View">
+        <i class="bi bi-table"></i>
+      </button>
+    </div>
+
+    {% if session.get('role') in ('Admin', 'HOD') %}
+    <button class="btn-primary-glass btn-sm" data-bs-toggle="modal" data-bs-target="#addStudentModal">
+      <i class="bi bi-person-plus-fill me-1"></i>Register Student
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+{% if not departments %}
+<div class="alert alert-warning glass-card border-warning mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+    <div>
+      <strong>Step 1 Required:</strong> No academic departments exist yet. 
+      In MySQL 3NF schema, students must belong to a Department. Please create at least one Department first.
+    </div>
+  </div>
+  <a href="{{ url_for('departments.index') }}" class="btn-primary-glass btn-sm">
+    <i class="bi bi-building-add me-1"></i>Create Department First
+  </a>
+</div>
+{% endif %}
+
+<!-- ====================================================================
+     VIEW 1: 3D TILT PHOTO CARD GRID VIEW
+     ==================================================================== -->
+<div id="cardGridView" class="row g-4 animate-stagger mb-5">
+  {% for s in students %}
+  <div class="col-12 col-md-6 col-lg-4 col-xl-3">
+    <div class="glass-card tilt-card p-4 h-100 d-flex flex-column justify-content-between position-relative">
+      <div class="tilt-content">
+        <!-- Avatar and ID header -->
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <img src="{% if s.photo_path %}{{ url_for('static', filename=s.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+               alt="{{ s.full_name }}" 
+               class="rounded-circle shadow" 
+               style="width: 58px; height: 58px; object-fit: cover; border: 2px solid var(--accent-primary);"
+               onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+          <div>
+            <span class="badge bg-indigo-subtle text-indigo mono px-2 py-1 rounded-pill" style="font-size: 0.72rem;">
+              {{ s.student_id }}
+            </span>
+            <h6 class="fw-bold text-light mb-0 mt-1 text-truncate" style="max-width: 150px;">{{ s.full_name }}</h6>
+          </div>
+        </div>
+
+        <div class="small text-secondary mb-2">
+          <i class="bi bi-building me-1 text-cyan"></i>{{ s.dept_name }}
+        </div>
+        <div class="small text-secondary mb-2 text-truncate">
+          <i class="bi bi-envelope me-1 text-muted"></i>{{ s.email }}
+        </div>
+        {% if s.phone %}
+        <div class="small text-secondary mb-3 mono">
+          <i class="bi bi-telephone me-1 text-muted"></i>{{ s.phone }}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="tilt-content border-top border-secondary border-opacity-10 pt-3 d-flex align-items-center justify-content-between mt-auto">
+        <a href="{{ url_for('students.profile', student_id=s.student_id) }}" class="btn-primary-glass btn-sm py-1 px-3" style="font-size: 0.78rem;">
+          <i class="bi bi-person-badge me-1"></i>3D Profile
+        </a>
+
+        {% if session.get('role') in ('Admin', 'HOD') %}
+        <div class="btn-group btn-group-sm">
+          <button class="btn-secondary-glass py-1 px-2" onclick="openEditStudent('{{ s.student_id }}', '{{ s.full_name|escape }}', '{{ s.email }}', '{{ s.phone or '' }}', '{{ s.dob or '' }}', '{{ s.enrollment_date or '' }}', {{ s.dept_id }})" title="Edit">
+            <i class="bi bi-pencil-fill text-indigo"></i>
+          </button>
+          <form method="POST" action="{{ url_for('students.delete', student_id=s.student_id) }}" class="d-inline" onsubmit="return confirmGlassDelete(this, 'Student {{ s.student_id }}');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-danger-glass py-1 px-2" title="Delete">
+              <i class="bi bi-trash-fill"></i>
+            </button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12">
+    <div class="glass-card p-5 text-center text-muted">
+      <i class="bi bi-people fs-1 d-block mb-3 text-indigo"></i>
+      <h5>No Students Registered</h5>
+      <p class="small text-secondary mb-3">The database is primed empty for your real data. Upload a CSV or register a student above.</p>
+      {% if session.get('role') in ('Admin', 'HOD') %}
+      <a href="{{ url_for('imports.index') }}" class="btn-primary-glass btn-sm">
+        <i class="bi bi-cloud-arrow-up-fill me-1"></i>Open Import Hub
+      </a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- ====================================================================
+     VIEW 2: DATATABLES TABULAR VIEW (Hidden by default)
+     ==================================================================== -->
+<div id="tableView" class="glass-card p-4 animate-stagger d-none mb-5">
+  <div class="table-responsive">
+    <table id="studentsDataTable" class="table dataTable init-datatable align-middle">
+      <thead>
+        <tr>
+          <th>Photo</th>
+          <th>Student ID</th>
+          <th>Full Name</th>
+          <th>Email</th>
+          <th>Department</th>
+          <th>Enrolled Courses</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr>
+          <td>
+            <img src="{% if s.photo_path %}{{ url_for('static', filename=s.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+                 alt="{{ s.full_name }}" 
+                 class="rounded-circle shadow-sm" 
+                 style="width: 38px; height: 38px; object-fit: cover;"
+                 onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+          </td>
+          <td class="mono fw-bold text-indigo">{{ s.student_id }}</td>
+          <td>
+            <div class="fw-semibold text-light">{{ s.full_name }}</div>
+          </td>
+          <td><span class="text-secondary small">{{ s.email }}</span></td>
+          <td><span class="text-secondary">{{ s.dept_name }}</span></td>
+          <td>
+            <span class="badge bg-indigo-subtle text-indigo px-3 py-1 rounded-pill mono">
+              {{ s.enrolled_courses }} Courses
+            </span>
+          </td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <a href="{{ url_for('students.profile', student_id=s.student_id) }}" class="btn-secondary-glass py-1 px-2" title="Profile">
+                <i class="bi bi-person-badge text-cyan"></i>
+              </a>
+              {% if session.get('role') in ('Admin', 'HOD') %}
+              <button class="btn-secondary-glass py-1 px-2" onclick="openEditStudent('{{ s.student_id }}', '{{ s.full_name|escape }}', '{{ s.email }}', '{{ s.phone or '' }}', '{{ s.dob or '' }}', '{{ s.enrollment_date or '' }}', {{ s.dept_id }})" title="Edit">
+                <i class="bi bi-pencil-fill text-indigo"></i>
+              </button>
+              <form method="POST" action="{{ url_for('students.delete', student_id=s.student_id) }}" class="d-inline" onsubmit="return confirmGlassDelete(this, 'Student {{ s.student_id }}');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-danger-glass py-1 px-2" title="Delete">
+                  <i class="bi bi-trash-fill"></i>
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ====================================================================
+     REGISTER STUDENT MODAL
+     ==================================================================== -->
+<div class="modal fade" id="addStudentModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content glass-modal border-0">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill me-2 text-indigo"></i>Enroll New Student</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="{{ url_for('students.add') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          {% if not departments %}
+          <div class="p-3 mb-3 rounded-3" style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: #fef3c7;">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div>
+                <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>
+                <strong>No departments exist yet!</strong> You must create a Department before enrolling students.
+              </div>
+              <a href="{{ url_for('departments.index') }}" class="btn-primary-glass btn-sm py-1 px-3">
+                <i class="bi bi-building-add me-1"></i>Add Department
+              </a>
+            </div>
+          </div>
+          {% endif %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label-glass">Student ID (Unique PK) *</label>
+              <input type="text" name="student_id" class="form-glass-control mono" placeholder="e.g. STU2026001" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Full Legal Name *</label>
+              <input type="text" name="full_name" class="form-glass-control" placeholder="e.g. Hsan" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Email Address (Unique) *</label>
+              <input type="email" name="email" class="form-glass-control" placeholder="hsan@university.edu" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Contact Phone</label>
+              <input type="text" name="phone" class="form-glass-control" placeholder="+1-555-0199">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label-glass">Date of Birth</label>
+              <input type="date" name="dob" class="form-glass-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label-glass">Enrollment Date</label>
+              <input type="date" name="enrollment_date" class="form-glass-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label-glass">Department *</label>
+              <select name="dept_id" class="form-glass-control" required>
+                <option value="" disabled selected>Select Department...</option>
+                {% for d in departments %}
+                <option value="{{ d.dept_id }}">{{ d.dept_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label-glass">Profile Photo (JPG/PNG/WEBP, Max 2MB, Square-Cropped Automatically)</label>
+              <input type="file" name="photo" class="form-glass-control" accept="image/*">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Official Physical ID Card — Front (Optional, Max 5MB)</label>
+              <input type="file" name="id_card" class="form-glass-control" accept="image/*">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Official Physical ID Card — Back (Optional)</label>
+              <input type="file" name="id_card_back" class="form-glass-control" accept="image/*">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary-glass" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn-primary-glass">Register Student</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     EDIT STUDENT MODAL
+     ==================================================================== -->
+<div class="modal fade" id="editStudentModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content glass-modal border-0">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2 text-indigo"></i>Edit Student Profile</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="editStudentForm" method="POST" action="" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label-glass">Student ID (Read-Only)</label>
+              <input type="text" id="edit_student_id" class="form-glass-control mono" disabled>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Full Legal Name *</label>
+              <input type="text" id="edit_full_name" name="full_name" class="form-glass-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Email Address *</label>
+              <input type="email" id="edit_email" name="email" class="form-glass-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Phone</label>
+              <input type="text" id="edit_phone" name="phone" class="form-glass-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label-glass">Date of Birth</label>
+              <input type="date" id="edit_dob" name="dob" class="form-glass-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label-glass">Enrollment Date</label>
+              <input type="date" id="edit_enrollment_date" name="enrollment_date" class="form-glass-control">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label-glass">Department *</label>
+              <select id="edit_dept_id" name="dept_id" class="form-glass-control" required>
+                {% for d in departments %}
+                <option value="{{ d.dept_id }}">{{ d.dept_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label-glass">Replace Profile Photo (Optional)</label>
+              <input type="file" name="photo" class="form-glass-control" accept="image/*">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Upload / Replace Official ID Card — Front (Optional)</label>
+              <input type="file" name="id_card" class="form-glass-control" accept="image/*">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label-glass">Upload / Replace Official ID Card — Back (Optional)</label>
+              <input type="file" name="id_card_back" class="form-glass-control" accept="image/*">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary-glass" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn-primary-glass">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Card vs Table toggle
+const cardGridView = document.getElementById('cardGridView');
+const tableView = document.getElementById('tableView');
+const toggleCardBtn = document.getElementById('viewToggleCard');
+const toggleTableBtn = document.getElementById('viewToggleTable');
+
+toggleCardBtn.addEventListener('click', () => {
+  cardGridView.classList.remove('d-none');
+  tableView.classList.add('d-none');
+  toggleCardBtn.classList.add('active');
+  toggleTableBtn.classList.remove('active');
+});
+
+toggleTableBtn.addEventListener('click', () => {
+  cardGridView.classList.add('d-none');
+  tableView.classList.remove('d-none');
+  toggleTableBtn.classList.add('active');
+  toggleCardBtn.classList.remove('active');
+});
+
+function openEditStudent(id, name, email, phone, dob, enrDate, deptId) {
+  document.getElementById('editStudentForm').action = '/students/edit/' + encodeURIComponent(id);
+  document.getElementById('edit_student_id').value = id;
+  document.getElementById('edit_full_name').value = name;
+  document.getElementById('edit_email').value = email;
+  document.getElementById('edit_phone').value = phone;
+  document.getElementById('edit_dob').value = dob;
+  document.getElementById('edit_enrollment_date').value = enrDate;
+  document.getElementById('edit_dept_id').value = deptId;
+  new bootstrap.Modal(document.getElementById('editStudentModal')).show();
+}
+</script>
+{% endblock %}

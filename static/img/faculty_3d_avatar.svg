@@ -1,0 +1,366 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 950" width="100%" height="100%">
+  <defs>
+    <!-- Lighting Filters -->
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dx="0" dy="12" result="offsetblur"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.35"/>
+      </feComponentTransfer>
+      <feMerge> 
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="glowAqua" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+
+    <!-- Gradients -->
+    <!-- Skin Tone -->
+    <radialGradient id="faceGrad" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#FFE0BD"/>
+      <stop offset="60%" stop-color="#F3C398"/>
+      <stop offset="100%" stop-color="#D99B6A"/>
+    </radialGradient>
+
+    <radialGradient id="neckGrad" cx="50%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#EBB287"/>
+      <stop offset="100%" stop-color="#C68051"/>
+    </radialGradient>
+
+    <!-- Hair -->
+    <linearGradient id="hairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4A3B32"/>
+      <stop offset="50%" stop-color="#2D221E"/>
+      <stop offset="90%" stop-color="#1B1412"/>
+      <stop offset="100%" stop-color="#403530"/>
+    </linearGradient>
+
+    <linearGradient id="hairHighlight" x1="0%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#7D6B5D" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#2D221E" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Navy Blazer -->
+    <linearGradient id="blazerBodyGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A5F"/>
+      <stop offset="40%" stop-color="#152B47"/>
+      <stop offset="100%" stop-color="#0B1A2D"/>
+    </linearGradient>
+
+    <linearGradient id="blazerLapelLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#274B7A"/>
+      <stop offset="100%" stop-color="#10223A"/>
+    </linearGradient>
+
+    <linearGradient id="blazerLapelRight" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#23436D"/>
+      <stop offset="100%" stop-color="#0E1D32"/>
+    </linearGradient>
+
+    <linearGradient id="sleeveLeftGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#254773"/>
+      <stop offset="60%" stop-color="#162D4A"/>
+      <stop offset="100%" stop-color="#0B1726"/>
+    </linearGradient>
+
+    <linearGradient id="sleeveRightGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#213E65"/>
+      <stop offset="60%" stop-color="#142842"/>
+      <stop offset="100%" stop-color="#091422"/>
+    </linearGradient>
+
+    <!-- Shirt -->
+    <linearGradient id="shirtGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="70%" stop-color="#E2EDF8"/>
+      <stop offset="100%" stop-color="#C5D9EC"/>
+    </linearGradient>
+
+    <!-- Tie -->
+    <linearGradient id="tieGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B91C1C"/>
+      <stop offset="40%" stop-color="#991B1B"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
+    </linearGradient>
+
+    <!-- Trousers -->
+    <linearGradient id="trouserGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#374151"/>
+      <stop offset="50%" stop-color="#1F2937"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+
+    <!-- Shoes -->
+    <linearGradient id="shoeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#78350F"/>
+      <stop offset="40%" stop-color="#54240B"/>
+      <stop offset="85%" stop-color="#2D1306"/>
+      <stop offset="100%" stop-color="#120601"/>
+    </linearGradient>
+
+    <!-- Dossier Folder -->
+    <linearGradient id="dossierGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="60%" stop-color="#0369A1"/>
+      <stop offset="100%" stop-color="#075985"/>
+    </linearGradient>
+
+    <!-- Ground Contact Shadow -->
+    <radialGradient id="groundShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.45"/>
+      <stop offset="60%" stop-color="#0F172A" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- ==========================================
+       1. AMBIENT GROUND CONTACT SHADOW
+       ========================================== -->
+  <ellipse cx="210" cy="920" rx="140" ry="22" fill="url(#groundShadow)"/>
+  <ellipse cx="210" cy="920" rx="85" ry="12" fill="#0B1320" opacity="0.3"/>
+
+  <!-- ==========================================
+       2. LEGS & FORMAL TROUSERS
+       ========================================== -->
+  <g id="trousers" filter="url(#softShadow)">
+    <!-- Left Leg -->
+    <path d="M165,540 L152,830 L195,830 L205,550 Z" fill="url(#trouserGrad)"/>
+    <!-- Left Leg Crease Highlight -->
+    <path d="M178,560 L174,820" stroke="#4B5563" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+
+    <!-- Right Leg -->
+    <path d="M215,550 L225,830 L268,830 L255,540 Z" fill="url(#trouserGrad)"/>
+    <!-- Right Leg Crease Highlight -->
+    <path d="M242,560 L246,820" stroke="#4B5563" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+
+    <!-- Crotch shadow -->
+    <path d="M198,540 Q210,565 222,540 Z" fill="#0F172A" opacity="0.6"/>
+  </g>
+
+  <!-- ==========================================
+       3. POLISHED OXFORD DRESS SHOES
+       ========================================== -->
+  <g id="shoes" filter="url(#softShadow)">
+    <!-- Left Shoe -->
+    <g id="leftShoe">
+      <!-- Sole -->
+      <path d="M135,845 Q165,852 198,846 L198,852 Q165,858 135,852 Z" fill="#1C1917"/>
+      <!-- Upper -->
+      <path d="M148,828 Q132,835 136,846 Q165,850 197,845 Q198,832 188,828 Q174,825 148,828 Z" fill="url(#shoeGrad)"/>
+      <!-- Toe Cap Highlight -->
+      <path d="M140,838 Q148,833 158,838" stroke="#A16207" stroke-width="1.8" fill="none" opacity="0.8"/>
+      <!-- Laces -->
+      <path d="M168,827 L174,827 M167,830 L175,830 M168,833 L174,833" stroke="#D97706" stroke-width="1.5"/>
+    </g>
+
+    <!-- Right Shoe -->
+    <g id="rightShoe">
+      <!-- Sole -->
+      <path d="M222,846 Q255,852 285,845 L285,852 Q255,858 222,852 Z" fill="#1C1917"/>
+      <!-- Upper -->
+      <path d="M232,828 Q222,832 223,845 Q255,850 284,846 Q288,835 272,828 Q246,825 232,828 Z" fill="url(#shoeGrad)"/>
+      <!-- Toe Cap Highlight -->
+      <path d="M262,838 Q272,833 280,838" stroke="#A16207" stroke-width="1.8" fill="none" opacity="0.8"/>
+      <!-- Laces -->
+      <path d="M246,827 L252,827 M245,830 L253,830 M246,833 L252,833" stroke="#D97706" stroke-width="1.5"/>
+    </g>
+  </g>
+
+  <!-- ==========================================
+       4. TORSO: SHIRT, TIE & NAVY TAILORED BLAZER
+       ========================================== -->
+  <g id="torso" filter="url(#softShadow)">
+    <!-- Base Shirt Center -->
+    <path d="M185,270 L235,270 L245,530 L175,530 Z" fill="url(#shirtGrad)"/>
+
+    <!-- Tie -->
+    <path d="M205,278 L215,278 L218,295 L202,295 Z" fill="#991B1B"/> <!-- Tie Knot -->
+    <path d="M202,295 L218,295 L223,475 L210,495 L197,475 Z" fill="url(#tieGrad)"/> <!-- Tie Body -->
+    <!-- Gold Tie Stripes -->
+    <path d="M203,325 L217,335" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    <path d="M202,365 L218,375" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    <path d="M201,405 L219,415" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    <path d="M200,445 L220,455" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+
+    <!-- Crisp White Collar -->
+    <path d="M185,268 L203,288 L206,275 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <path d="M235,268 L217,288 L214,275 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+
+    <!-- Blazer Main Body Backing -->
+    <path d="M142,280 Q210,295 278,280 L285,550 Q210,570 135,550 Z" fill="url(#blazerBodyGrad)"/>
+
+    <!-- Blazer Left Panel & Lapel -->
+    <path d="M142,280 L188,380 L172,392 L196,490 L185,550 L135,550 Z" fill="url(#blazerLapelLeft)"/>
+    <!-- Left Lapel Fold Line -->
+    <path d="M172,272 L188,380 L172,392 L198,495 L198,540" stroke="#3B82F6" stroke-width="1.5" stroke-opacity="0.4" fill="none"/>
+
+    <!-- Blazer Right Panel & Lapel (Overlapping) -->
+    <path d="M278,280 L232,380 L248,392 L206,490 L212,550 L285,550 Z" fill="url(#blazerLapelRight)"/>
+    <!-- Right Lapel Fold Line -->
+    <path d="M248,272 L232,380 L248,392 L204,495 L204,540" stroke="#3B82F6" stroke-width="1.5" stroke-opacity="0.4" fill="none"/>
+
+    <!-- Blazer Breast Pocket with Silk Pocket Square -->
+    <rect x="238" y="348" width="34" height="6" rx="2" fill="#132338"/>
+    <!-- Pocket Square (Aqua & Gold) -->
+    <polygon points="246,348 252,336 257,348" fill="#0EA5E9"/>
+    <polygon points="253,348 258,338 264,348" fill="#F59E0B"/>
+
+    <!-- Gold Institutional Lapel Pin (MITS) -->
+    <circle cx="178" cy="350" r="5" fill="#F59E0B" filter="url(#glowAqua)"/>
+    <circle cx="178" cy="350" r="3" fill="#FEF3C7"/>
+
+    <!-- Blazer Buttons (Polished Brass) -->
+    <circle cx="206" cy="495" r="4.5" fill="#D97706"/>
+    <circle cx="206" cy="495" r="2.5" fill="#FDE68A"/>
+    <circle cx="205" cy="525" r="4.5" fill="#D97706"/>
+    <circle cx="205" cy="525" r="2.5" fill="#FDE68A"/>
+  </g>
+
+  <!-- ==========================================
+       5. ARMS & EXECUTIVE ACADEMIC DOSSIER
+       ========================================== -->
+  <!-- Left Arm (Holding Dossier against hip) -->
+  <g id="leftArmAndDossier" filter="url(#softShadow)">
+    <!-- Shoulder & Upper Arm -->
+    <path d="M142,280 Q115,360 112,420 L146,425 Q152,360 168,295 Z" fill="url(#sleeveLeftGrad)"/>
+    <!-- Forearm -->
+    <path d="M112,420 Q110,470 138,500 L165,480 Q145,445 146,425 Z" fill="url(#sleeveLeftGrad)"/>
+
+    <!-- Academic Dossier / Grading Tablet -->
+    <!-- Folder Body -->
+    <rect x="100" y="450" width="75" height="105" rx="8" transform="rotate(-12 135 500)" fill="url(#dossierGrad)" stroke="#38BDF8" stroke-width="1.5"/>
+    <!-- Folder Spine / Leather Trim -->
+    <rect x="96" y="452" width="12" height="103" rx="4" transform="rotate(-12 135 500)" fill="#0C4A6E"/>
+    <!-- Collegiate Seal on Dossier -->
+    <circle cx="138" cy="502" r="14" fill="#E0F2FE" opacity="0.9"/>
+    <circle cx="138" cy="502" r="11" fill="none" stroke="#0284C7" stroke-width="1.5"/>
+    <!-- Mortarboard emblem on dossier -->
+    <path d="M130,502 L138,498 L146,502 L138,506 Z" fill="#0284C7"/>
+    <path d="M134,504 L134,509 Q138,512 142,509 L142,504" fill="none" stroke="#0284C7" stroke-width="1.2"/>
+
+    <!-- Hand gripping Dossier -->
+    <g id="leftHand">
+      <!-- Cuff -->
+      <path d="M138,495 L148,493 L152,505 L142,507 Z" fill="#FFFFFF"/>
+      <!-- Fingers -->
+      <rect x="144" y="495" width="18" height="7" rx="3.5" transform="rotate(-12 150 500)" fill="url(#faceGrad)"/>
+      <rect x="145" y="503" width="18" height="7" rx="3.5" transform="rotate(-12 150 508)" fill="url(#faceGrad)"/>
+      <rect x="144" y="511" width="17" height="7" rx="3.5" transform="rotate(-12 150 516)" fill="url(#faceGrad)"/>
+      <rect x="141" y="519" width="16" height="6.5" rx="3" transform="rotate(-12 150 523)" fill="url(#faceGrad)"/>
+      <!-- Thumb -->
+      <path d="M136,482 Q144,482 147,492 L139,494 Z" fill="url(#faceGrad)"/>
+    </g>
+  </g>
+
+  <!-- Right Arm (Relaxed, professional welcoming posture) -->
+  <g id="rightArm" filter="url(#softShadow)">
+    <!-- Shoulder & Upper Arm -->
+    <path d="M278,280 Q305,360 308,420 L274,425 Q268,360 252,295 Z" fill="url(#sleeveRightGrad)"/>
+    <!-- Forearm -->
+    <path d="M308,420 Q312,475 285,510 L260,490 Q276,450 274,425 Z" fill="url(#sleeveRightGrad)"/>
+    <!-- Cuff -->
+    <path d="M282,505 L270,495 L274,488 L286,498 Z" fill="#FFFFFF"/>
+    <!-- Gold Cufflink -->
+    <circle cx="277" cy="492" r="2.5" fill="#F59E0B"/>
+    <!-- Hand -->
+    <ellipse cx="282" cy="522" rx="11" ry="15" transform="rotate(15 282 522)" fill="url(#faceGrad)"/>
+    <path d="M276,512 Q285,528 280,538 Q274,534 274,522 Z" fill="#E8A878"/>
+  </g>
+
+  <!-- ==========================================
+       6. HEAD, FACE, GLASSES & PROFESSORIAL HAIR
+       ========================================== -->
+  <g id="headAndFace" filter="url(#softShadow)">
+    <!-- Neck -->
+    <path d="M194,225 L226,225 L232,275 Q210,285 188,275 Z" fill="url(#neckGrad)"/>
+    <!-- Neck Shadow under Jaw -->
+    <path d="M192,230 Q210,248 228,230 L228,240 Q210,256 192,240 Z" fill="#B36E40" opacity="0.6"/>
+
+    <!-- Head Base / Jaw -->
+    <path d="M172,130 Q162,185 182,228 Q210,255 238,228 Q258,185 248,130 Q242,85 210,85 Q178,85 172,130 Z" fill="url(#faceGrad)"/>
+
+    <!-- Ears -->
+    <!-- Left Ear -->
+    <ellipse cx="168" cy="168" rx="8" ry="14" fill="url(#faceGrad)"/>
+    <path d="M168,162 Q164,168 168,174" stroke="#C68051" stroke-width="1.8" fill="none"/>
+    <!-- Right Ear -->
+    <ellipse cx="252" cy="168" rx="8" ry="14" fill="url(#faceGrad)"/>
+    <path d="M252,162 Q256,168 252,174" stroke="#C68051" stroke-width="1.8" fill="none"/>
+
+    <!-- Expressive Eyes -->
+    <g id="eyes">
+      <!-- Left Eye -->
+      <ellipse cx="192" cy="162" rx="9" ry="6" fill="#FFFFFF"/>
+      <ellipse cx="193" cy="162" rx="5.5" ry="5.5" fill="#3D2314"/> <!-- Iris -->
+      <circle cx="193" cy="162" r="3" fill="#0A0604"/> <!-- Pupil -->
+      <circle cx="195" cy="160" r="1.5" fill="#FFFFFF"/> <!-- Catchlight -->
+      <!-- Left Upper Eyelid / Crease -->
+      <path d="M182,157 Q192,153 202,157" stroke="#9A5930" stroke-width="1.6" fill="none"/>
+
+      <!-- Right Eye -->
+      <ellipse cx="228" cy="162" rx="9" ry="6" fill="#FFFFFF"/>
+      <ellipse cx="227" cy="162" rx="5.5" ry="5.5" fill="#3D2314"/> <!-- Iris -->
+      <circle cx="227" cy="162" r="3" fill="#0A0604"/> <!-- Pupil -->
+      <circle cx="229" cy="160" r="1.5" fill="#FFFFFF"/> <!-- Catchlight -->
+      <!-- Right Upper Eyelid / Crease -->
+      <path d="M218,157 Q228,153 238,157" stroke="#9A5930" stroke-width="1.6" fill="none"/>
+    </g>
+
+    <!-- Distinguished Eyebrows -->
+    <g id="eyebrows">
+      <path d="M180,148 Q192,143 204,147" stroke="#2D221E" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M216,147 Q228,143 240,148" stroke="#2D221E" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    </g>
+
+    <!-- Distinguished Spectacles / Glasses (Modern Academic Style) -->
+    <g id="glasses" filter="url(#softShadow)">
+      <!-- Left Frame -->
+      <rect x="180" y="150" width="24" height="20" rx="6" fill="none" stroke="#1E293B" stroke-width="2.6"/>
+      <!-- Left Glint -->
+      <path d="M183,154 L193,154" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/>
+
+      <!-- Bridge -->
+      <path d="M204,158 Q210,155 216,158" fill="none" stroke="#1E293B" stroke-width="2.6"/>
+
+      <!-- Right Frame -->
+      <rect x="216" y="150" width="24" height="20" rx="6" fill="none" stroke="#1E293B" stroke-width="2.6"/>
+      <!-- Right Glint -->
+      <path d="M219,154 L229,154" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/>
+
+      <!-- Temple Arms to Ears -->
+      <path d="M180,158 L168,162" stroke="#1E293B" stroke-width="2"/>
+      <path d="M240,158 L252,162" stroke="#1E293B" stroke-width="2"/>
+    </g>
+
+    <!-- Sculpted Nose -->
+    <g id="nose">
+      <path d="M208,160 L207,185 Q210,190 213,185" stroke="#C68051" stroke-width="1.8" fill="none"/>
+      <path d="M204,185 Q210,191 216,185" fill="none" stroke="#A75D2B" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+
+    <!-- Warm Scholarly Smile -->
+    <g id="mouth">
+      <!-- Lips -->
+      <path d="M198,206 Q210,218 222,206" fill="#C26A4A" stroke="#8E3C1E" stroke-width="1.2"/>
+      <!-- Subtle Smile Smile Wrinkles -->
+      <path d="M194,204 Q196,208 195,212" stroke="#D1885C" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <path d="M226,204 Q224,208 225,212" stroke="#D1885C" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    </g>
+
+    <!-- Professorial Side-Parted Layered Hair with Gentle Silver-Templed Volume -->
+    <g id="hair">
+      <!-- Main Hair Volume -->
+      <path d="M168,138 Q162,90 205,78 Q248,76 252,125 Q256,150 250,156 Q245,130 242,120 Q225,100 205,102 Q185,102 176,128 Q170,146 168,138 Z" fill="url(#hairGrad)"/>
+      <!-- Left Side Part & Waves -->
+      <path d="M172,130 Q180,95 210,92 Q230,94 245,115" stroke="url(#hairHighlight)" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path d="M178,138 Q188,108 215,104" stroke="#635147" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.8"/>
+      <!-- Subtle Distinguished Silver Touch at Temples -->
+      <path d="M168,142 Q169,152 170,158" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round" opacity="0.6"/>
+      <path d="M250,142 Q249,152 248,158" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round" opacity="0.6"/>
+    </g>
+  </g>
+</svg>

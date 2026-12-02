@@ -1,0 +1,693 @@
+{% extends "base.html" %}
+
+{% block title %}Faculty Course & Student Monitor | MITS SIS{% endblock %}
+
+{% block content %}
+<!-- ====================================================================
+     FACULTY EXECUTIVE HEADER & QUICK ACTIONS
+     ==================================================================== -->
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--accent-primary); font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 20px;">
+        <i class="bi bi-person-video3 me-1"></i>Faculty Operations Deck
+      </span>
+      <span class="text-muted small">&bull; Fall 2026 Academic Term</span>
+    </div>
+    <h2 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
+      Faculty Course & <span style="color: var(--accent-primary);">Student Monitor</span>
+    </h2>
+    <p class="text-secondary mb-0 small" style="font-size: 0.88rem;">
+      Collegiate instructional telemetry &bull; Course syllabus monitoring, student attendance velocities, and examination mastery.
+    </p>
+  </div>
+
+  {% if selected_course %}
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="{{ url_for('faculty.attendance_logs', course_code=selected_course.course_code) }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-clock-history text-warning me-1"></i>Attendance Logs
+    </a>
+    <a href="{{ url_for('academic.attendance', course_code=selected_course.course_code) }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-calendar2-check-fill text-success me-1"></i>Record Attendance
+    </a>
+    <a href="{{ url_for('academic.marks', course_code=selected_course.course_code) }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-award-fill text-info me-1"></i>Enter Marks
+    </a>
+    <a href="{{ url_for('faculty.export_roster', course_code=selected_course.course_code) }}" class="btn-primary-glass btn-sm">
+      <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Export Roster CSV
+    </a>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ====================================================================
+     FACULTY COURSE SELECTOR DROPDOWN & SWITCHER TABS
+     ==================================================================== -->
+<div class="glass-card p-3 p-md-4 mb-4 animate-stagger" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+  <div class="row align-items-center g-3 mb-3">
+    <div class="col-12 col-md-5">
+      <div class="text-uppercase fw-bold text-secondary mb-1" style="font-size: 0.75rem; letter-spacing: 0.05em;">
+        <i class="bi bi-journals text-primary me-1"></i>My Instructional Courses ({{ courses|length }})
+      </div>
+      <div class="text-muted small" style="font-size: 0.76rem;">
+        Choose your course below to inspect rosters, log attendance, and manage grades.
+      </div>
+    </div>
+    <div class="col-12 col-md-7">
+      <form method="GET" action="{{ url_for('faculty.index') }}" class="d-flex align-items-center gap-2">
+        <div class="input-group">
+          <span class="input-group-text border-end-0" style="background: rgba(2, 132, 199, 0.08); border-color: var(--border-subtle); color: var(--accent-primary);">
+            <i class="bi bi-book-half"></i>
+          </span>
+          <select id="facultyCourseSelect"
+                  name="course_code"
+                  class="form-select form-glass-control border-start-0"
+                  aria-label="Select Faculty Course"
+                  onchange="if (this.value) window.location.href='/faculty/course/' + encodeURIComponent(this.value);">
+            {% for c in courses %}
+            <option value="{{ c.course_code }}" {% if selected_course and selected_course.course_code == c.course_code %}selected{% endif %}>
+              {{ c.course_code }} — {{ c.title }} ({{ c.enrolled_count }} Students)
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn-primary-glass btn-sm text-nowrap px-3 py-2">
+          <i class="bi bi-box-arrow-in-right me-1"></i>Open
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-2 flex-wrap pt-2 border-top border-secondary border-opacity-10" id="coursePillContainer">
+    {% for c in courses %}
+    <a href="{{ url_for('faculty.index', course_code=c.course_code) }}"
+       class="text-decoration-none d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 transition-all"
+       style="{% if selected_course and selected_course.course_code == c.course_code %}
+                background: linear-gradient(135deg, #0284C7 0%, #0369A1 100%);
+                color: #FFFFFF;
+                box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+              {% else %}
+                background: rgba(2, 132, 199, 0.06);
+                border: 1px solid var(--border-subtle);
+                color: var(--text-primary);
+              {% endif %} font-size: 0.82rem; font-weight: 600;">
+      <i class="bi bi-journal-bookmark-fill"></i>
+      <span class="mono">{{ c.course_code }}</span>
+      <span class="opacity-75 d-none d-sm-inline">&bull;</span>
+      <span class="text-truncate" style="max-width: 240px;">{{ c.title }}</span>
+      <span class="badge" style="{% if selected_course and selected_course.course_code == c.course_code %}background: rgba(255,255,255,0.25); color: #FFF;{% else %}background: rgba(2, 132, 199, 0.12); color: var(--accent-primary);{% endif %} font-size: 0.7rem;">
+        {{ c.enrolled_count }}
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if selected_course %}
+<!-- ====================================================================
+     SELECTED COURSE METRIC DECK
+     ==================================================================== -->
+<div class="glass-card p-4 mb-4 animate-stagger" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+  <div class="row align-items-center g-3">
+    <div class="col-lg-7 col-12">
+      <div class="d-flex align-items-center gap-3">
+        <div style="width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(13, 148, 136, 0.2)); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; border: 1px solid rgba(2, 132, 199, 0.3);">
+          <i class="bi bi-mortarboard-fill"></i>
+        </div>
+        <div>
+          <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+            <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--accent-primary); font-size: 0.74rem;">{{ selected_course.course_code }}</span>
+            <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.74rem;">{{ selected_course.credits }} Credits</span>
+            <span class="badge bg-info-subtle text-info" style="font-size: 0.74rem;">Semester 4 Core</span>
+          </div>
+          <h4 class="fw-bold mb-0" style="color: var(--text-primary); font-family: var(--font-display);">
+            {{ selected_course.title }}
+          </h4>
+          <div class="text-secondary small mt-1" style="font-size: 0.8rem;">
+            <i class="bi bi-building me-1"></i>{{ selected_course.dept_name }} &bull; <i class="bi bi-person-badge ms-1 me-1"></i>Instructor: <strong>{{ session.get('user', 'Staff Faculty') }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5 col-12">
+      <div class="d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
+        <div class="p-2 px-3 rounded-3" style="background: rgba(2, 132, 199, 0.06); border: 1px solid var(--border-subtle);">
+          <div class="text-muted small" style="font-size: 0.7rem;">STATUS</div>
+          <div class="fw-bold text-success" style="font-size: 0.82rem;"><i class="bi bi-check-circle-fill me-1"></i>Active Syllabus</div>
+        </div>
+        <div class="p-2 px-3 rounded-3" style="background: rgba(2, 132, 199, 0.06); border: 1px solid var(--border-subtle);">
+          <div class="text-muted small" style="font-size: 0.7rem;">WEIGHTING</div>
+          <div class="fw-bold text-cyan" style="font-size: 0.82rem;">40% Mid &bull; 60% Final</div>
+        </div>
+        <div class="p-2 px-3 rounded-3" style="background: rgba(2, 132, 199, 0.06); border: 1px solid var(--border-subtle);">
+          <div class="text-muted small" style="font-size: 0.7rem;">PASS CRITERIA</div>
+          <div class="fw-bold text-info" style="font-size: 0.82rem;">&ge; 50.0 Score &bull; &ge; 75% Att</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     COURSE TELEMETRY KPI CARDS (4-PANEL GRID)
+     ==================================================================== -->
+<div class="row g-3 mb-4 animate-stagger">
+  <!-- KPI 1: Enrolled Students -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Enrolled Students</span>
+        <div class="kpi-icon-box" style="background: rgba(2, 132, 199, 0.12); color: #0284C7; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-people-fill"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold" style="color: var(--accent-primary); font-family: var(--font-display);">{{ course_kpis.total_enrolled }}</div>
+        <span class="badge bg-success-subtle text-success" style="font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-check-circle me-1"></i>Active Roster
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Total registered candidate count
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 2: Average Attendance -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Attendance Velocity</span>
+        <div class="kpi-icon-box" style="background: rgba(13, 148, 136, 0.12); color: #0D9488; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-calendar2-check-fill"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold" style="color: #0D9488; font-family: var(--font-display);">{{ course_kpis.avg_attendance }}%</div>
+        {% if course_kpis.avg_attendance >= 75.0 %}
+        <span class="badge" style="background: rgba(13, 148, 136, 0.15); color: #0D9488; font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-shield-check me-1"></i>Optimal Standing
+        </span>
+        {% else %}
+        <span class="badge bg-danger-subtle text-danger" style="font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-exclamation-triangle me-1"></i>Alert (< 75%)
+        </span>
+        {% endif %}
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        {% if course_kpis.low_att_count > 0 %}
+          <span class="text-danger fw-semibold">{{ course_kpis.low_att_count }} student(s)</span> below minimum threshold
+        {% else %}
+          All students meet the 75% collegiate rule
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 3: Average Marks / Grade -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Evaluation Mastery</span>
+        <div class="kpi-icon-box" style="background: rgba(217, 119, 6, 0.12); color: #D97706; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-award-fill"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold" style="color: #D97706; font-family: var(--font-display);">{{ course_kpis.avg_grade }}</div>
+        <span class="badge" style="background: rgba(217, 119, 6, 0.15); color: #D97706; font-size: 0.7rem; font-weight: 600;">
+          Out of 100
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Weighted class score average
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 4: Passing Rate & Honors -->
+  <div class="col-xl-3 col-md-6 col-12">
+    <div class="glass-card p-4 h-100 d-flex flex-column justify-content-between" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="text-secondary fw-semibold small text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">Curriculum Clearance</span>
+        <div class="kpi-icon-box" style="background: rgba(16, 185, 129, 0.12); color: #10B981; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+          <i class="bi bi-shield-fill-check"></i>
+        </div>
+      </div>
+      <div class="d-flex align-items-baseline gap-2">
+        <div class="fs-2 fw-bold text-success" style="font-family: var(--font-display);">{{ course_kpis.pass_rate }}%</div>
+        <span class="badge bg-success-subtle text-success" style="font-size: 0.7rem; font-weight: 600;">
+          <i class="bi bi-stars me-1"></i>{{ course_kpis.honors_count }} Honors
+        </span>
+      </div>
+      <div class="text-muted small mt-2" style="font-size: 0.74rem;">
+        Pass rate across registered candidates
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     STUDENT MONITORING STATION (INTERACTIVE TABLE)
+     ==================================================================== -->
+<div class="glass-card p-4 animate-stagger" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+  <!-- Roster Control Bar -->
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-3">
+    <div>
+      <div class="text-uppercase fw-bold text-secondary" style="font-size: 0.75rem; letter-spacing: 0.05em;">
+        <i class="bi bi-person-lines-fill text-primary me-1"></i>Enrolled Students Monitoring Matrix
+      </div>
+      <span class="text-muted small" style="font-size: 0.74rem;">
+        Real-time tracking of individual attendance percentages, midterm & final scores, and risk flags.
+      </span>
+    </div>
+
+    <!-- Live Filters & Search -->
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="btn-group btn-group-sm" role="group" aria-label="Student Filters">
+        <button type="button" class="btn btn-outline-secondary active faculty-filter-btn" data-filter="all">
+          All ({{ students|length }})
+        </button>
+        <button type="button" class="btn btn-outline-secondary faculty-filter-btn" data-filter="risk">
+          Attendance Risk (< 75%)
+          {% if course_kpis.low_att_count > 0 %}
+          <span class="badge bg-danger ms-1">{{ course_kpis.low_att_count }}</span>
+          {% endif %}
+        </button>
+        <button type="button" class="btn btn-outline-secondary faculty-filter-btn" data-filter="honors">
+          Honors (&ge; 85%)
+          {% if course_kpis.honors_count > 0 %}
+          <span class="badge bg-success ms-1">{{ course_kpis.honors_count }}</span>
+          {% endif %}
+        </button>
+      </div>
+
+      <div class="position-relative" style="min-width: 220px;">
+        <input type="text" id="studentRosterSearch" class="form-control form-control-sm" placeholder="Search student or ID..." style="background: rgba(2, 132, 199, 0.05); border: 1px solid var(--border-subtle); color: var(--text-primary); border-radius: 8px; padding-left: 28px;">
+        <i class="bi bi-search position-absolute text-muted" style="left: 9px; top: 50%; transform: translateY(-50%); font-size: 0.75rem;"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Students Table -->
+  <div class="table-responsive">
+    <table id="facultyStudentsTable" class="table align-middle" style="margin-bottom: 0;">
+      <thead>
+        <tr>
+          <th>Student Details</th>
+          <th>Department & Term</th>
+          <th style="min-width: 170px;">Attendance Velocity</th>
+          <th class="text-center">Midterm (40%)</th>
+          <th class="text-center">Final (60%)</th>
+          <th class="text-center">Grade</th>
+          <th class="text-center">Standing</th>
+          <th class="text-end">Intervention</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr class="student-row" 
+            data-attendance="{{ s.attendance_pct }}" 
+            data-score="{{ s.weighted_score or 0 }}" 
+            data-name="{{ s.full_name|lower }}" 
+            data-id="{{ s.student_id|lower }}">
+          <!-- Identity -->
+          <td>
+            <div class="d-flex align-items-center gap-3">
+              <img src="{% if s.photo_path %}{{ url_for('static', filename=s.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+                   alt="{{ s.full_name }}" 
+                   class="rounded-3" 
+                   style="width: 40px; height: 40px; object-fit: cover; border: 1.5px solid var(--accent-primary);"
+                   onerror="this.src='{{ url_for('static', filename='img/student_3d_avatar.webp') }}'">
+              <div>
+                <a href="{{ url_for('students.profile', student_id=s.student_id) }}" class="fw-semibold text-decoration-none d-block" style="color: var(--text-primary);">
+                  {{ s.full_name }}
+                </a>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="mono fw-bold" style="color: var(--accent-primary); font-size: 0.72rem;">{{ s.student_id }}</span>
+                  <span class="text-muted small">&bull;</span>
+                  <span class="text-muted small" style="font-size: 0.72rem;">{{ s.email }}</span>
+                </div>
+              </div>
+            </div>
+          </td>
+
+          <!-- Department & Term -->
+          <td>
+            <div class="text-secondary small fw-medium">{{ s.dept_name }}</div>
+            <div class="text-muted small" style="font-size: 0.72rem;">{{ s.semester }}</div>
+          </td>
+
+          <!-- Attendance Velocity Progress -->
+          <td>
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <span class="fw-bold mono" style="font-size: 0.78rem; color: {% if s.total_sessions == 0 %}var(--text-muted){% elif s.attendance_pct >= 75.0 %}#10B981{% else %}#EF4444{% endif %};">
+                {{ s.attendance_pct }}%
+              </span>
+              <span class="text-muted small" style="font-size: 0.7rem;">
+                {{ s.attended_sessions }}/{{ s.total_sessions }} Sessions
+              </span>
+            </div>
+            <div class="progress" style="height: 6px; background: rgba(2, 132, 199, 0.1); border-radius: 4px;">
+              <div class="progress-bar" role="progressbar" 
+                   style="width: {{ s.attendance_pct }}%; background: {% if s.total_sessions == 0 %}rgba(100, 116, 139, 0.3){% elif s.attendance_pct >= 85.0 %}linear-gradient(90deg, #10B981, #059669){% elif s.attendance_pct >= 75.0 %}linear-gradient(90deg, #0284C7, #0D9488){% else %}linear-gradient(90deg, #EF4444, #DC2626){% endif %}; border-radius: 4px;" 
+                   aria-valuenow="{{ s.attendance_pct }}" aria-valuemin="0" aria-valuemax="100">
+              </div>
+            </div>
+          </td>
+
+          <!-- Midterm -->
+          <td class="text-center">
+            {% if s.midterm_score is not none %}
+            <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--accent-primary); font-family: monospace; font-size: 0.8rem;">
+              {{ s.midterm_score }}
+            </span>
+            {% else %}
+            <span class="text-muted small">&mdash;</span>
+            {% endif %}
+          </td>
+
+          <!-- Final -->
+          <td class="text-center">
+            {% if s.final_score is not none %}
+            <span class="badge" style="background: rgba(13, 148, 136, 0.15); color: #0D9488; font-family: monospace; font-size: 0.8rem;">
+              {{ s.final_score }}
+            </span>
+            {% else %}
+            <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.72rem;">Pending</span>
+            {% endif %}
+          </td>
+
+          <!-- Grade -->
+          <td class="text-center">
+            {% if s.letter_grade and s.letter_grade != 'N/A' %}
+            <span class="badge px-2 py-1" style="background: {% if s.letter_grade in ['A+', 'A'] %}rgba(16, 185, 129, 0.15); color: #10B981;{% elif s.letter_grade in ['B+', 'B'] %}rgba(2, 132, 199, 0.15); color: #0284C7;{% elif s.letter_grade in ['C', 'D'] %}rgba(217, 119, 6, 0.15); color: #D97706;{% else %}rgba(239, 68, 68, 0.15); color: #EF4444;{% endif %} font-weight: 700; font-size: 0.82rem;">
+              {{ s.letter_grade }}
+            </span>
+            <div class="text-muted small mt-1 mono" style="font-size: 0.7rem;">{{ s.weighted_score or '&mdash;' }}</div>
+            {% else %}
+            <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.72rem;">N/A</span>
+            {% endif %}
+          </td>
+
+          <!-- Standing -->
+          <td class="text-center">
+            <span class="badge bg-{{ s.status_color }}-subtle text-{{ s.status_color }}" style="font-size: 0.72rem;">
+              {{ s.academic_standing }}
+            </span>
+          </td>
+
+          <!-- Quick Intervention Actions -->
+          <td class="text-end">
+            <div class="d-inline-flex align-items-center gap-1">
+              <button type="button" class="btn-secondary-glass btn-sm p-1 px-2" title="Inspect Individual Attendance Session Logs" onclick="openStudentAttendanceModal('{{ s.student_id }}', '{{ selected_course.course_code }}')">
+                <i class="bi bi-clock-history text-warning"></i>
+              </button>
+              <a href="{{ url_for('students.profile', student_id=s.student_id) }}" class="btn-secondary-glass btn-sm p-1 px-2" title="View Full Student Academic Dossier">
+                <i class="bi bi-person-bounding-box"></i>
+              </a>
+              <a href="{{ url_for('academic.attendance', course_code=selected_course.course_code) }}" class="btn-secondary-glass btn-sm p-1 px-2" title="Log Attendance">
+                <i class="bi bi-calendar-check text-success"></i>
+              </a>
+              <a href="{{ url_for('academic.marks', course_code=selected_course.course_code) }}" class="btn-secondary-glass btn-sm p-1 px-2" title="Update Marks">
+                <i class="bi bi-pencil-square text-info"></i>
+              </a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if not students %}
+  <div class="text-center py-5">
+    <div style="width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; background: rgba(2, 132, 199, 0.1); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
+      <i class="bi bi-people"></i>
+    </div>
+    <h5 class="fw-bold mb-1">No Students Enrolled Yet</h5>
+    <p class="text-muted small mb-3">There are currently no active students registered in course {{ selected_course.course_code }}.</p>
+    {% if session.get('role') in ('Admin', 'HOD') %}
+    <a href="{{ url_for('academic.enrollment') }}" class="btn-primary-glass btn-sm">
+      <i class="bi bi-person-plus-fill me-1"></i>Enroll Students into this Course
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- Instant Client-Side Roster Filter & Search Script -->
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const searchInput = document.getElementById("studentRosterSearch");
+  const filterBtns = document.querySelectorAll(".faculty-filter-btn");
+  const rows = document.querySelectorAll("#facultyStudentsTable .student-row");
+
+  let currentFilter = "all";
+  let currentSearch = "";
+
+  function applyFilters() {
+    rows.forEach(function(row) {
+      const name = row.getAttribute("data-name") || "";
+      const id = row.getAttribute("data-id") || "";
+      const att = parseFloat(row.getAttribute("data-attendance") || "100");
+      const score = parseFloat(row.getAttribute("data-score") || "0");
+
+      let matchesFilter = true;
+      if (currentFilter === "risk") {
+        matchesFilter = (att < 75.0);
+      } else if (currentFilter === "honors") {
+        matchesFilter = (score >= 85.0);
+      }
+
+      let matchesSearch = true;
+      if (currentSearch) {
+        matchesSearch = name.includes(currentSearch) || id.includes(currentSearch);
+      }
+
+      if (matchesFilter && matchesSearch) {
+        row.style.display = "";
+      } else {
+        row.style.display = "none";
+      }
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", function() {
+      currentSearch = this.value.trim().toLowerCase();
+      applyFilters();
+    });
+  }
+
+  filterBtns.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      filterBtns.forEach(b => b.classList.remove("active"));
+      this.classList.add("active");
+      currentFilter = this.getAttribute("data-filter") || "all";
+      applyFilters();
+    });
+  });
+});
+
+// Interactive Student Attendance Audit Log Modal Handler
+function openStudentAttendanceModal(studentId, courseCode) {
+  const modalEl = document.getElementById("studentAttendanceLogModal");
+  if (!modalEl) return;
+
+  const bsModal = new bootstrap.Modal(modalEl);
+  const loading = document.getElementById("modalLogLoading");
+  const content = document.getElementById("modalLogContent");
+  const errorBox = document.getElementById("modalLogError");
+
+  loading.classList.remove("d-none");
+  content.classList.add("d-none");
+  errorBox.classList.add("d-none");
+
+  bsModal.show();
+
+  fetch(`/faculty/api/student-attendance-log/${encodeURIComponent(studentId)}/${encodeURIComponent(courseCode)}`)
+    .then(res => res.json())
+    .then(data => {
+      loading.classList.add("d-none");
+      if (!data.success) {
+        errorBox.textContent = data.error || "Failed to load session logs.";
+        errorBox.classList.remove("d-none");
+        return;
+      }
+
+      // Populate Student Details
+      document.getElementById("modalStudentName").textContent = data.student.full_name;
+      document.getElementById("modalStudentId").textContent = data.student.student_id;
+      document.getElementById("modalStudentEmail").textContent = data.student.email;
+      document.getElementById("modalCourseTitle").textContent = `${data.course.course_code} - ${data.course.title}`;
+
+      const avatar = document.getElementById("modalStudentAvatar");
+      if (data.student.photo_path) {
+        avatar.src = `/static/${data.student.photo_path}`;
+      } else {
+        avatar.src = `/static/img/default_avatar.svg`;
+      }
+
+      // Populate Summary KPIs
+      document.getElementById("modalTotalSessions").textContent = data.summary.total_sessions;
+      document.getElementById("modalAttendedSessions").textContent = data.summary.attended_sessions;
+      document.getElementById("modalAbsentSessions").textContent = data.summary.absent_sessions;
+      document.getElementById("modalAttendancePct").textContent = `${data.summary.attendance_pct}%`;
+      
+      const standingBadge = document.getElementById("modalStandingBadge");
+      standingBadge.textContent = data.summary.standing;
+      standingBadge.className = `badge bg-${data.summary.badge_color}-subtle text-${data.summary.badge_color} px-3 py-1 rounded-pill`;
+
+      // Full Audit Ledger Link
+      const ledgerLink = document.getElementById("modalLedgerLink");
+      ledgerLink.href = `/faculty/attendance-logs?course_code=${encodeURIComponent(courseCode)}&student_id=${encodeURIComponent(studentId)}`;
+
+      // Populate Session Logs Table
+      const tbody = document.getElementById("modalLogTableBody");
+      tbody.innerHTML = "";
+
+      if (data.logs && data.logs.length > 0) {
+        data.logs.forEach(log => {
+          const tr = document.createElement("tr");
+          const isPresent = (log.status === "Present");
+          tr.innerHTML = `
+            <td>
+              <div class="fw-bold" style="color: var(--text-primary); font-size: 0.84rem;">${log.date_formatted || log.date_raw}</div>
+              <div class="text-muted small" style="font-size: 0.7rem;">${log.day_name}</div>
+            </td>
+            <td class="text-center">
+              <span class="badge ${isPresent ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'} px-2.5 py-1 rounded-pill fw-bold" style="font-size: 0.74rem;">
+                <i class="bi ${isPresent ? 'bi-check-circle-fill' : 'bi-x-circle-fill'} me-1"></i>${log.status}
+              </span>
+            </td>
+            <td>
+              <span class="mono small text-secondary" style="font-size: 0.72rem;">${log.recorded_at}</span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } else {
+        tbody.innerHTML = `<tr><td colspan="3" class="text-center text-muted py-3">No session logs recorded yet for this course.</td></tr>`;
+      }
+
+      content.classList.remove("d-none");
+    })
+    .catch(err => {
+      loading.classList.add("d-none");
+      errorBox.textContent = "Network error loading attendance logs: " + err.message;
+      errorBox.classList.remove("d-none");
+    });
+}
+</script>
+
+<!-- ====================================================================
+     STUDENT ATTENDANCE AUDIT LOG MODAL
+     ==================================================================== -->
+<div class="modal fade" id="studentAttendanceLogModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content glass-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.3);">
+      <div class="modal-header border-0 pb-0 px-4 pt-4">
+        <div>
+          <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--accent-primary); font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 20px;">
+            <i class="bi bi-clock-history me-1"></i>Attendance Audit Ledger
+          </span>
+          <h5 class="fw-bold mb-0 mt-1" style="font-family: var(--font-display); color: var(--text-primary);">
+            Student Session-by-Session Attendance Trail
+          </h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3">
+        <!-- Loading Spinner -->
+        <div id="modalLogLoading" class="text-center py-5">
+          <div class="spinner-border text-primary" role="status" style="width: 2.5rem; height: 2.5rem;">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <div class="text-muted small mt-2">Retrieving session audit trail from database...</div>
+        </div>
+
+        <!-- Error State -->
+        <div id="modalLogError" class="alert alert-danger d-none my-3" role="alert"></div>
+
+        <!-- Main Content -->
+        <div id="modalLogContent" class="d-none">
+          <!-- Student Identity Banner -->
+          <div class="p-3 mb-3 rounded-3 d-flex align-items-center justify-content-between flex-wrap gap-3" style="background: rgba(2, 132, 199, 0.05); border: 1px solid var(--border-subtle);">
+            <div class="d-flex align-items-center gap-3">
+              <img id="modalStudentAvatar" src="/static/img/default_avatar.svg" alt="Avatar" class="rounded-3" style="width: 46px; height: 46px; object-fit: cover; border: 1.5px solid var(--accent-primary);">
+              <div>
+                <h6 class="fw-bold mb-0" id="modalStudentName" style="color: var(--text-primary);">Student Name</h6>
+                <div class="d-flex align-items-center gap-2 mt-0.5">
+                  <span class="mono fw-bold" id="modalStudentId" style="color: var(--accent-primary); font-size: 0.74rem;">STUDENT_ID</span>
+                  <span class="text-muted small">&bull;</span>
+                  <span class="text-muted small" id="modalStudentEmail" style="font-size: 0.74rem;">email</span>
+                </div>
+                <div class="text-secondary small mt-0.5" id="modalCourseTitle" style="font-size: 0.72rem;">Course</div>
+              </div>
+            </div>
+            <div class="text-end">
+              <span id="modalStandingBadge" class="badge bg-success-subtle text-success px-3 py-1 rounded-pill">Good Standing</span>
+            </div>
+          </div>
+
+          <!-- Summary Metric Cards (4 pills) -->
+          <div class="row g-2 mb-3 text-center">
+            <div class="col-3">
+              <div class="p-2 rounded-3" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+                <div class="text-muted small" style="font-size: 0.68rem;">CONDUCTED</div>
+                <div class="fw-bold fs-5" id="modalTotalSessions" style="color: var(--text-primary);">0</div>
+              </div>
+            </div>
+            <div class="col-3">
+              <div class="p-2 rounded-3" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+                <div class="text-muted small" style="font-size: 0.68rem;">PRESENT</div>
+                <div class="fw-bold fs-5 text-success" id="modalAttendedSessions">0</div>
+              </div>
+            </div>
+            <div class="col-3">
+              <div class="p-2 rounded-3" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+                <div class="text-muted small" style="font-size: 0.68rem;">ABSENT</div>
+                <div class="fw-bold fs-5 text-danger" id="modalAbsentSessions">0</div>
+              </div>
+            </div>
+            <div class="col-3">
+              <div class="p-2 rounded-3" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+                <div class="text-muted small" style="font-size: 0.68rem;">PERCENTAGE</div>
+                <div class="fw-bold fs-5" id="modalAttendancePct" style="color: var(--accent-primary);">0%</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sessions List Table -->
+          <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+            <table class="table align-middle" style="margin-bottom: 0;">
+              <thead style="position: sticky; top: 0; background: var(--bg-surface); z-index: 2;">
+                <tr>
+                  <th>Session Date</th>
+                  <th class="text-center">Recorded Status</th>
+                  <th>Audit Logged Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="modalLogTableBody">
+                <!-- Dynamically populated via AJAX -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer border-0 pt-0 px-4 pb-4 d-flex justify-content-between">
+        <a id="modalLedgerLink" href="#" class="btn-secondary-glass btn-sm">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Open Full Coordinator Ledger
+        </a>
+        <button type="button" class="btn-primary-glass btn-sm" data-bs-dismiss="modal">
+          Close Ledger
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

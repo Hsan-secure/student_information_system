@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b" />
+      <stop offset="50%" stop-color="#312e81" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="40%" r="50%">
+      <stop offset="0%" stop-color="rgba(99, 102, 241, 0.4)" />
+      <stop offset="100%" stop-color="rgba(99, 102, 241, 0)" />
+    </radialGradient>
+  </defs>
+  <!-- Background circle with glass gradient -->
+  <rect width="200" height="200" rx="100" fill="url(#bgGrad)" />
+  <circle cx="100" cy="80" r="70" fill="url(#glowGrad)" />
+  
+  <!-- Outer border ring -->
+  <circle cx="100" cy="100" r="97" fill="none" stroke="rgba(255, 255, 255, 0.15)" stroke-width="2" />
+
+  <!-- Stylized Avatar Silhouette -->
+  <!-- Head -->
+  <circle cx="100" cy="76" r="34" fill="url(#accentGrad)" />
+  <!-- Torso -->
+  <path d="M 46 168 C 48 126, 76 116, 100 116 C 124 116, 152 126, 154 168 Z" fill="url(#accentGrad)" opacity="0.9" />
+
+  <!-- Inner ambient specular highlight -->
+  <ellipse cx="94" cy="66" rx="10" ry="14" fill="#ffffff" opacity="0.25" />
+</svg>

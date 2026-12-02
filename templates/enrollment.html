@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}Course Enrollment | MITS SIS{% endblock %}
+
+{% block content %}
+<!-- ====================================================================
+     COURSE ENROLLMENT HEADER
+     ==================================================================== -->
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--accent-primary); font-size: 0.74rem; font-weight: 600; padding: 4px 10px; border-radius: 20px;">
+        <i class="bi bi-shield-check me-1"></i>Academic Registrations
+      </span>
+      <span class="text-muted small">&bull; Fall 2026 Term</span>
+    </div>
+    <h2 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
+      Course Enrollment <span style="color: var(--accent-primary);">Management</span>
+    </h2>
+    <p class="text-secondary mb-0 small" style="font-size: 0.88rem;">
+      Collegiate curriculum roster &bull; Student course registrations and credit tracking.
+    </p>
+  </div>
+  {% if session.get('role') in ('Admin', 'HOD') %}
+  <button class="btn-primary-glass" data-bs-toggle="modal" data-bs-target="#enrollModal">
+    <i class="bi bi-person-plus-fill me-1"></i>Enroll Student into Course
+  </button>
+  {% endif %}
+</div>
+
+{% if not students or not courses %}
+<div class="alert alert-warning glass-card border-warning mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+    <div>
+      <strong>Prerequisites Required:</strong> Enrollment requires registered Students and accredited Courses.
+      {% if not students %}Please <a href="{{ url_for('students.index') }}" class="alert-link">register a Student</a> first.{% endif %}
+      {% if not courses %}Please <a href="{{ url_for('courses.index') }}" class="alert-link">create a Course</a> first.{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ====================================================================
+     ENROLLMENTS TABLE
+     ==================================================================== -->
+<div class="glass-card p-4 animate-stagger" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div class="text-uppercase fw-bold text-secondary" style="font-size: 0.75rem; letter-spacing: 0.05em;">
+      <i class="bi bi-collection-fill text-primary me-1"></i>Active Enrollment Roster
+    </div>
+    <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.74rem;">
+      {{ enrollments|length }} Verified Record(s)
+    </span>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table dataTable init-datatable align-middle">
+      <thead>
+        <tr>
+          <th>Enrollment Ref</th>
+          <th>Student Details</th>
+          <th>Course</th>
+          <th>Semester</th>
+          <th>Enrollment Date</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in enrollments %}
+        <tr>
+          <td class="fw-semibold" style="color: var(--accent-primary);">
+            <span class="badge" style="background: rgba(2, 132, 199, 0.12); color: var(--accent-primary);">#ENR-{{ '%04d' % e.enrollment_id }}</span>
+          </td>
+          <td>
+            <div class="d-flex align-items-center gap-3">
+              <img src="{% if e.photo_path %}{{ url_for('static', filename=e.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+                   alt="{{ e.full_name }}" 
+                   class="rounded-3" 
+                   style="width: 38px; height: 38px; object-fit: cover; border: 1.5px solid var(--accent-primary);"
+                   onerror="this.src='{{ url_for('static', filename='img/student_3d_avatar.webp') }}'">
+              <div>
+                <a href="{{ url_for('students.profile', student_id=e.student_id) }}" class="fw-semibold text-decoration-none" style="color: var(--text-primary);">
+                  {{ e.full_name }}
+                </a>
+                <div class="text-muted small" style="font-size: 0.72rem;">ID: {{ e.student_id }}</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="fw-bold" style="color: var(--accent-primary);">{{ e.course_code }}</div>
+            <div class="text-secondary small">{{ e.course_title }} <span class="badge bg-info-subtle text-info ms-1">{{ e.credits }} cr</span></div>
+          </td>
+          <td>
+            <span class="badge bg-secondary-subtle text-secondary px-3 py-1 rounded-pill">
+              {{ e.semester }}
+            </span>
+          </td>
+          <td>
+            <span class="text-muted small">{{ e.enrolled_at.strftime('%Y-%m-%d') if e.enrolled_at else '—' }}</span>
+          </td>
+          <td class="text-end">
+            {% if session.get('role') in ('Admin', 'HOD') %}
+            <form method="POST" action="{{ url_for('academic.delete_enrollment', enrollment_id=e.enrollment_id) }}" class="d-inline" onsubmit="return confirmGlassDelete(this, 'Enrollment for {{ e.student_id }} in {{ e.course_code }}');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-danger-glass py-1 px-2.5" title="Drop Enrollment">
+                <i class="bi bi-trash-fill"></i>
+              </button>
+            </form>
+            {% else %}
+            <span class="badge bg-success-subtle text-success">ACTIVE</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="text-center py-5 text-muted">
+            <i class="bi bi-person-check fs-2 d-block mb-2 text-primary"></i>
+            No active course enrollments yet. Click "Enroll Student into Course" to create the first record.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ====================================================================
+     NEW ENROLLMENT MODAL
+     ==================================================================== -->
+<div class="modal fade" id="enrollModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content glass-modal border-0" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+      <div class="modal-header border-bottom border-secondary border-opacity-10">
+        <h5 class="modal-title fw-bold" style="font-family: var(--font-display);">
+          <i class="bi bi-mortarboard-fill me-2 text-primary"></i>Enroll Student into Course
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="POST" action="{{ url_for('academic.add_enrollment') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label-glass">Select Student *</label>
+            <select name="student_id" class="form-glass-control" required>
+              <option value="" disabled selected>Select Student from database...</option>
+              {% for s in students %}
+              <option value="{{ s.student_id }}">{{ s.student_id }} — {{ s.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label-glass">Course *</label>
+            <select name="course_code" class="form-glass-control" required>
+              <option value="" disabled selected>Select Course module...</option>
+              {% for c in courses %}
+              <option value="{{ c.course_code }}">{{ c.course_code }} — {{ c.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label-glass">Academic Term / Semester *</label>
+            <input type="text" name="semester" class="form-glass-control" placeholder="e.g. Fall 2026, Spring 2027" value="Fall 2026" required>
+          </div>
+          <div class="p-3 rounded-3 small text-secondary" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+            <i class="bi bi-shield-check text-primary me-1"></i>
+            Validates student prerequisites and prevents duplicate course registration in the same academic session.
+          </div>
+        </div>
+        <div class="modal-footer border-top border-secondary border-opacity-10">
+          <button type="button" class="btn-secondary-glass" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn-primary-glass">
+            <i class="bi bi-check-circle-fill me-1"></i>Confirm Enrollment
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

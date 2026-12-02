@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}Examination Marks Console{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <h2 class="fw-bold mb-1">Examination <span style="color: var(--accent-primary);">Marks Console</span></h2>
+    <p class="text-secondary mb-0 small">Enter midterm and final evaluation marks with active database trigger range verification (0–100).</p>
+  </div>
+</div>
+
+<!-- Course & Exam Selection Form -->
+<div class="glass-card p-4 mb-4 animate-stagger">
+  <form method="GET" action="{{ url_for('academic.marks') }}" class="row g-3 align-items-end">
+    <div class="col-12 col-md-5">
+      <label class="form-label-glass">Select Course *</label>
+      <select name="course_code" class="form-glass-control" required onchange="this.form.submit();">
+        <option value="" disabled {% if not selected_course %}selected{% endif %}>Choose course...</option>
+        {% for c in courses %}
+        <option value="{{ c.course_code }}" {% if selected_course == c.course_code %}selected{% endif %}>
+          {{ c.course_code }} - {{ c.title }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4">
+      <label class="form-label-glass">Exam Type *</label>
+      <select name="exam_type" class="form-glass-control" required onchange="this.form.submit();">
+        <option value="Midterm" {% if selected_exam == 'Midterm' %}selected{% endif %}>Midterm Examination (40% Weight)</option>
+        <option value="Final" {% if selected_exam == 'Final' %}selected{% endif %}>Final Examination (60% Weight)</option>
+      </select>
+    </div>
+    <div class="col-12 col-md-3">
+      <button type="submit" class="btn-primary-glass w-100 justify-content-center">
+        <i class="bi bi-filter me-1"></i>Fetch Evaluation Sheet
+      </button>
+    </div>
+  </form>
+</div>
+
+{% if selected_course %}
+<!-- Inline Marks Entry Table Form -->
+<form method="POST" action="{{ url_for('academic.save_marks') }}" class="animate-stagger">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="course_code" value="{{ selected_course }}">
+  <input type="hidden" name="exam_type" value="{{ selected_exam }}">
+
+  <div class="glass-card p-4 mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <div>
+        <h5 class="fw-bold mb-0">Evaluation: <span class="text-cyan">{{ selected_course }}</span> — <span class="text-indigo">{{ selected_exam }}</span></h5>
+        <span class="text-secondary small">{{ roster|length }} Candidate(s) on Roster • Valid Scores: 0.00 – 100.00</span>
+      </div>
+      <button type="submit" class="btn-primary-glass btn-sm">
+        <i class="bi bi-cloud-arrow-up-fill me-1"></i>Commit Examination Marks
+      </button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table dataTable align-middle">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Student ID</th>
+            <th style="width: 220px;">Score (0.00 – 100.00)</th>
+            <th>Grade Preview</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in roster %}
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-3">
+                <img src="{% if r.photo_path %}{{ url_for('static', filename=r.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+                     alt="{{ r.full_name }}" 
+                     class="rounded-circle" 
+                     style="width: 38px; height: 38px; object-fit: cover;"
+                     onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+                <strong class="text-light">{{ r.full_name }}</strong>
+              </div>
+            </td>
+            <td class="mono fw-semibold text-indigo">{{ r.student_id }}</td>
+            <td>
+              <input type="hidden" name="enrollment_id" value="{{ r.enrollment_id }}">
+              <div class="input-group">
+                <input type="number" 
+                       step="0.01" 
+                       min="0" 
+                       max="100" 
+                       name="score_{{ r.enrollment_id }}" 
+                       class="form-glass-control mono score-input" 
+                       placeholder="0.00 - 100.00" 
+                       value="{{ r.score if r.score is not none else '' }}">
+                <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-muted mono">/100</span>
+              </div>
+            </td>
+            <td>
+              <span class="badge bg-secondary-subtle text-secondary px-2 py-1 rounded-pill preview-badge">
+                {% if r.score is not none %}
+                  {% if r.score >= 90 %}A+
+                  {% elif r.score >= 80 %}A
+                  {% elif r.score >= 70 %}B
+                  {% elif r.score >= 60 %}C
+                  {% elif r.score >= 50 %}D
+                  {% else %}F{% endif %}
+                {% else %}
+                  Pending
+                {% endif %}
+              </span>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="4" class="text-center py-5 text-muted">
+              No students enrolled in <strong>{{ selected_course }}</strong>.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if roster %}
+    <div class="border-top border-secondary border-opacity-10 pt-3 d-flex align-items-center justify-content-between">
+      <div class="small text-secondary">
+        <i class="bi bi-shield-lock text-cyan me-1"></i>
+        Enforced by database triggers: <code>trg_validate_marks_score_insert</code> and <code>trg_validate_marks_score_update</code>.
+      </div>
+      <button type="submit" class="btn-primary-glass">
+        <i class="bi bi-save2-fill me-2"></i>Save All Marks
+      </button>
+    </div>
+    {% endif %}
+  </div>
+</form>
+{% else %}
+<div class="glass-card p-5 text-center text-muted">
+  <i class="bi bi-pencil-square fs-1 text-indigo d-block mb-3"></i>
+  <h5>Select a Course & Exam Type</h5>
+  <p class="small text-secondary mb-0">Use the control bar above to load the student examination grading sheet.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.score-input').forEach(input => {
+    input.addEventListener('input', () => {
+      const val = parseFloat(input.value);
+      const badge = input.closest('tr').querySelector('.preview-badge');
+      if (isNaN(val)) {
+        badge.className = 'badge bg-secondary-subtle text-secondary px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'Pending';
+      } else if (val < 0 || val > 100) {
+        badge.className = 'badge bg-danger text-white px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'Invalid (>100)';
+      } else if (val >= 90) {
+        badge.className = 'badge bg-success-subtle text-success px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'A+';
+      } else if (val >= 80) {
+        badge.className = 'badge bg-success-subtle text-success px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'A';
+      } else if (val >= 70) {
+        badge.className = 'badge bg-info-subtle text-info px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'B';
+      } else if (val >= 60) {
+        badge.className = 'badge bg-info-subtle text-info px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'C';
+      } else if (val >= 50) {
+        badge.className = 'badge bg-warning-subtle text-warning px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'D';
+      } else {
+        badge.className = 'badge bg-danger-subtle text-danger px-2 py-1 rounded-pill preview-badge';
+        badge.innerText = 'F';
+      }
+    });
+  });
+});
+</script>
+{% endblock %}

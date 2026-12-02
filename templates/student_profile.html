@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+
+{% block title %}{{ student.full_name }} ({{ student.student_id }}) - Academic Profile{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3 no-print">
+  <div class="d-flex align-items-center gap-3">
+    <a href="{{ url_for('students.index') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Directory
+    </a>
+    <div>
+      <h2 class="fw-bold mb-0">Student <span style="color: var(--accent-primary);">Academic Dossier</span></h2>
+    </div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <button class="btn-primary-glass btn-sm" onclick="window.print();">
+      <i class="bi bi-printer-fill me-1"></i>Print ID Card / Report
+    </button>
+  </div>
+</div>
+
+<!-- ====================================================================
+     HERO GLASS PROFILE BANNER
+     ==================================================================== -->
+<div class="glass-card p-4 p-md-5 mb-4 animate-stagger">
+  <div class="row align-items-center g-4">
+    <div class="col-auto">
+      <div class="position-relative">
+        <img src="{% if student.photo_path %}{{ url_for('static', filename=student.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+             alt="{{ student.full_name }}" 
+             class="rounded-circle shadow-lg" 
+             style="width: 110px; height: 110px; object-fit: cover; border: 3px solid var(--accent-primary);"
+             onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+        <span class="position-absolute bottom-0 end-0 badge rounded-pill bg-success p-2 border border-2 border-dark" title="Enrolled Active">
+          <span class="visually-hidden">Active</span>
+        </span>
+      </div>
+    </div>
+    <div class="col">
+      <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+        <h3 class="fw-bold text-light mb-0">{{ student.full_name }}</h3>
+        <span class="badge bg-indigo-subtle text-indigo mono px-3 py-1 rounded-pill fs-6">
+          {{ student.student_id }}
+        </span>
+      </div>
+      <div class="d-flex align-items-center gap-4 text-secondary small flex-wrap">
+        <div><i class="bi bi-building me-1 text-cyan"></i>{{ student.dept_name }}</div>
+        <div><i class="bi bi-envelope me-1 text-muted"></i>{{ student.email }}</div>
+        {% if student.phone %}
+        <div class="mono"><i class="bi bi-telephone me-1 text-muted"></i>{{ student.phone }}</div>
+        {% endif %}
+        {% if student.enrollment_date %}
+        <div><i class="bi bi-calendar-event me-1 text-muted"></i>Enrolled: {{ student.enrollment_date }}</div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="col-12 col-md-auto d-flex gap-3">
+      <div class="glass-card-subtle p-3 text-center" style="min-width: 110px;">
+        <div class="mono fs-4 fw-bold text-indigo">{{ attendance_stats|length }}</div>
+        <div class="small text-muted">Courses</div>
+      </div>
+      <div class="glass-card-subtle p-3 text-center" style="min-width: 110px;">
+        <div class="mono fs-4 fw-bold text-success">{{ overall_attendance }}%</div>
+        <div class="small text-muted">Attendance</div>
+      </div>
+      <div class="glass-card-subtle p-3 text-center" style="min-width: 110px;">
+        <div class="mono fs-4 fw-bold text-warning">{{ overall_avg_mark }}</div>
+        <div class="small text-muted">Avg Score</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     TWO-COLUMN CONTENT: MARKSHEET & ATTENDANCE + 3D ID CARD PREVIEW
+     ==================================================================== -->
+<div class="row g-4 mb-5">
+  <!-- Left Column: Attendance & Marksheet -->
+  <div class="col-12 col-xl-8">
+    <!-- Course Attendance Progress Bars -->
+    <div class="glass-card p-4 mb-4 animate-stagger">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-calendar-check me-2 text-primary"></i>Attendance Records & Summary</h5>
+        <span class="badge bg-secondary-subtle text-secondary px-3 py-1 rounded-pill">Procedure: attendance_percentage</span>
+      </div>
+
+      <div class="d-flex flex-column gap-3">
+        {% for att in attendance_stats %}
+        <div class="p-3 glass-card-subtle">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <div>
+              <strong class="text-light">{{ att.course_code }}</strong>
+              <span class="text-secondary small ms-2">{{ att.course_title }}</span>
+            </div>
+            <div class="mono small fw-bold {% if att.attendance_pct >= 75 %}text-success{% else %}text-danger{% endif %}">
+              {{ att.attended_classes }} / {{ att.total_classes }} Sessions ({{ att.attendance_pct }}%)
+            </div>
+          </div>
+          <div class="progress" style="height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px;">
+            <div class="progress-bar progress-bar-animated-custom {% if att.attendance_pct >= 75 %}bg-success{% else %}bg-danger{% endif %}" 
+                 role="progressbar" 
+                 data-width="{{ att.attendance_pct }}" 
+                 style="width: 0%; border-radius: 4px;"></div>
+          </div>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">
+          No attendance records logged for this student yet.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Official Marksheet (student_marksheet Procedure) -->
+    <div class="glass-card p-4 animate-stagger">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-award me-2 text-indigo"></i>Academic Marksheet & Evaluation</h5>
+        <span class="badge bg-indigo-subtle text-indigo px-3 py-1 rounded-pill">Procedure: student_marksheet</span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table dataTable align-middle">
+          <thead>
+            <tr>
+              <th>Course</th>
+              <th>Semester</th>
+              <th>Credits</th>
+              <th>Midterm (40%)</th>
+              <th>Final (60%)</th>
+              <th>Weighted Total</th>
+              <th>Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in marksheet %}
+            <tr>
+              <td>
+                <div class="mono fw-bold text-cyan">{{ m.course_code }}</div>
+                <div class="small text-secondary">{{ m.course_title }}</div>
+              </td>
+              <td><span class="text-secondary small">{{ m.semester }}</span></td>
+              <td class="mono">{{ m.credits }}</td>
+              <td class="mono">{{ m.midterm_score if m.midterm_score is not none else '—' }}</td>
+              <td class="mono">{{ m.final_score if m.final_score is not none else '—' }}</td>
+              <td class="mono fw-bold text-light">{{ m.weighted_total if m.weighted_total is not none else '—' }}</td>
+              <td>
+                <span class="badge {% if m.letter_grade in ('A+', 'A') %}bg-success-subtle text-success{% elif m.letter_grade in ('B', 'C') %}bg-info-subtle text-info{% elif m.letter_grade == 'D' %}bg-warning-subtle text-warning{% elif m.letter_grade == 'F' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-secondary{% endif %} px-2 py-1 rounded-pill fw-bold">
+                  {{ m.letter_grade }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Official University ID Card (Auto-Fetched by PIN) -->
+  <div class="col-12 col-xl-4">
+    <div class="glass-card p-4 mb-4 text-center animate-stagger">
+      {% if id_card_front %}
+      <h5 class="fw-bold mb-1"><i class="bi bi-person-vcard me-2 text-cyan"></i>Official University ID Card</h5>
+      <p class="text-secondary small mb-3">Verified physical ID badge. Click card to inspect full resolution.</p>
+
+      <div class="official-id-showcase tilt-card"
+           role="button"
+           tabindex="0"
+           data-bs-toggle="modal"
+           data-bs-target="#profileIdCardZoomModal"
+           title="Click to inspect full resolution ID card">
+        <div class="official-id-lanyard-slot"></div>
+        <div class="official-id-img-wrap">
+          <div class="official-id-sheen"></div>
+          <img id="profileIdCardImg"
+               src="{{ url_for('static', filename=id_card_front) }}"
+               alt="Official ID Card - {{ student.full_name }} ({{ student.student_id }})"
+               class="official-id-img">
+          <span class="official-id-zoom-hint no-print">
+            <i class="bi bi-arrows-fullscreen"></i>Inspect HD
+          </span>
+        </div>
+      </div>
+
+      {% if id_card_back %}
+      <div class="mt-2 no-print">
+        <button type="button" class="btn-secondary-glass btn-sm py-1 px-3"
+                onclick="toggleProfileIdCardSide(this, '{{ url_for('static', filename=id_card_front) }}', '{{ url_for('static', filename=id_card_back) }}')">
+          <i class="bi bi-arrow-repeat me-1"></i><span>View Back Side</span>
+        </button>
+      </div>
+      {% endif %}
+
+      <div class="official-id-verified-pill no-print">
+        <i class="bi bi-patch-check-fill"></i>
+        <span>Verified Institutional ID • {{ student.student_id }}</span>
+      </div>
+      {% else %}
+      <h5 class="fw-bold mb-3"><i class="bi bi-person-vcard me-2 text-cyan"></i>Digital ID Card Preview</h5>
+      <p class="text-secondary small mb-4">Hover to inspect 3D tilt perspective. Click print to generate high-res hardcopy badge.</p>
+
+      <!-- Fallback 3D Tilting ID Card -->
+      <div class="mx-auto student-id-card tilt-card text-start">
+        <div class="id-card-hologram"></div>
+
+        <!-- Top row: University logo & Chip -->
+        <div class="d-flex align-items-center justify-content-between tilt-content">
+          <div class="d-flex align-items-center gap-2">
+            <div class="brand-icon-box" style="width: 28px; height: 28px; font-size: 0.9rem;">
+              <i class="bi bi-mortarboard-fill"></i>
+            </div>
+            <strong class="text-light tracking-wide" style="font-size: 0.85rem;">MITS UNIVERSITY</strong>
+          </div>
+          <div class="id-card-chip"></div>
+        </div>
+
+        <!-- Middle row: Avatar & Student Info -->
+        <div class="d-flex align-items-center gap-3 tilt-content my-2">
+          <img src="{% if student.photo_path %}{{ url_for('static', filename=student.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+               alt="{{ student.full_name }}" 
+               class="rounded-3 shadow" 
+               style="width: 72px; height: 72px; object-fit: cover; border: 1.5px solid var(--accent-primary);"
+               onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+          <div>
+            <div class="fw-bold text-light fs-6 text-truncate" style="max-width: 200px;">{{ student.full_name }}</div>
+            <div class="mono text-cyan small fw-semibold">{{ student.student_id }}</div>
+            <div class="small text-secondary text-truncate" style="max-width: 200px; font-size: 0.75rem;">{{ student.dept_name }}</div>
+          </div>
+        </div>
+
+        <!-- Bottom row: Barcode graphic & Validation -->
+        <div class="d-flex align-items-end justify-content-between tilt-content pt-2 border-top border-secondary border-opacity-25">
+          <div class="mono text-muted" style="font-size: 0.65rem; letter-spacing: 0.05em;">
+            ENROLLED: {{ student.enrollment_date or 'CURRENT' }}
+          </div>
+          <!-- Stylized Barcode SVG lines -->
+          <div class="d-flex align-items-end gap-1 opacity-75">
+            <div style="width: 2px; height: 18px; background: #fff;"></div>
+            <div style="width: 3px; height: 18px; background: #fff;"></div>
+            <div style="width: 1px; height: 18px; background: #fff;"></div>
+            <div style="width: 4px; height: 18px; background: #fff;"></div>
+            <div style="width: 2px; height: 18px; background: #fff;"></div>
+            <div style="width: 1px; height: 18px; background: #fff;"></div>
+            <div style="width: 3px; height: 18px; background: #fff;"></div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="mt-4 no-print d-flex flex-column gap-2">
+        <button class="btn-primary-glass w-100 justify-content-center" onclick="window.print();">
+          <i class="bi bi-printer me-2"></i>Print Official ID Card
+        </button>
+        {% if id_card_front %}
+        <a href="{{ url_for('static', filename=id_card_front) }}"
+           download="{{ student.student_id }}_MITS_ID_Card.webp"
+           class="btn-secondary-glass w-100 justify-content-center">
+          <i class="bi bi-download me-2"></i>Download ID Card Image
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if id_card_front %}
+    <!-- Full-Resolution Profile ID Card Inspector Modal -->
+    <div class="modal fade no-print" id="profileIdCardZoomModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-modal border-0">
+          <div class="modal-header border-bottom border-secondary border-opacity-10">
+            <div>
+              <h5 class="modal-title fw-bold mb-0"><i class="bi bi-person-vcard-fill me-2 text-primary"></i>{{ student.full_name }}</h5>
+              <small class="text-secondary mono">Roll No / PIN: {{ student.student_id }}</small>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body text-center p-4">
+            <img id="zoomProfileIdCardImg"
+                 src="{{ url_for('static', filename=id_card_front) }}"
+                 alt="Official ID Card - {{ student.full_name }}"
+                 class="img-fluid rounded-3 shadow-lg"
+                 style="max-height: 70vh; width: auto; border: 1px solid rgba(148,163,184,0.25);">
+          </div>
+          <div class="modal-footer border-top border-secondary border-opacity-10 justify-content-between">
+            <a href="{{ url_for('static', filename=id_card_front) }}"
+               download="{{ student.student_id }}_MITS_ID_Card.webp"
+               class="btn-secondary-glass btn-sm">
+              <i class="bi bi-download me-1"></i>Download Copy
+            </a>
+            <button type="button" class="btn-primary-glass btn-sm" onclick="window.print();">
+              <i class="bi bi-printer me-1"></i>Print ID Card
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleProfileIdCardSide(btn, frontUrl, backUrl) {
+  const img = document.getElementById('profileIdCardImg');
+  const zoomImg = document.getElementById('zoomProfileIdCardImg');
+  if (!img) return;
+  const isFront = !img.dataset.side || img.dataset.side === 'front';
+  const nextUrl = isFront ? backUrl : frontUrl;
+  img.src = nextUrl;
+  if (zoomImg) zoomImg.src = nextUrl;
+  img.dataset.side = isFront ? 'back' : 'front';
+  const label = btn.querySelector('span');
+  if (label) label.textContent = isFront ? 'View Front Side' : 'View Back Side';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+
+{% block title %}Real Data Import Hub{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <h2 class="fw-bold mb-1">Real Data <span style="color: var(--accent-primary);">Import Engine</span></h2>
+    <p class="text-secondary mb-0 small">Batch import institutional datasets via pandas validation and sync student photos via bulk ZIP archive.</p>
+  </div>
+</div>
+
+<!-- ====================================================================
+     ANIMATED IMPORT SUMMARY CARD (Displayed after import operations)
+     ==================================================================== -->
+{% if summary %}
+<div class="glass-card p-4 mb-4 border-indigo animate-stagger" style="border-left: 6px solid var(--accent-primary) !important;">
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h5 class="fw-bold mb-1"><i class="bi bi-cpu-fill text-indigo me-2"></i>Batch Execution Report: {{ summary.target }}</h5>
+      <span class="text-secondary small">Pandas schema validation and transactional database insertion completed</span>
+    </div>
+    {% if summary.rejected_file %}
+    <a href="{{ url_for('imports.download_rejected', filename=summary.rejected_file) }}" class="btn-danger-glass btn-sm">
+      <i class="bi bi-file-earmark-x-fill me-1"></i>Download Rejected Rows CSV
+    </a>
+    {% endif %}
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-12 col-md-6">
+      <div class="p-3 glass-card-subtle text-center">
+        <div class="mono fs-3 fw-bold text-success">{{ summary.inserted }}</div>
+        <div class="small text-muted"><i class="bi bi-check2-circle text-success me-1"></i>Successfully Inserted / Updated</div>
+      </div>
+    </div>
+    <div class="col-12 col-md-6">
+      <div class="p-3 glass-card-subtle text-center">
+        <div class="mono fs-3 fw-bold {% if summary.rejected > 0 %}text-danger{% else %}text-secondary{% endif %}">{{ summary.rejected }}</div>
+        <div class="small text-muted"><i class="bi bi-exclamation-triangle text-danger me-1"></i>Rejected / Skipped Entries</div>
+      </div>
+    </div>
+  </div>
+
+  {% if summary.rejected_details %}
+  <h6 class="fw-bold text-danger mb-2"><i class="bi bi-shield-x me-1"></i>Rejection Log Preview (First 20 Entries):</h6>
+  <div class="table-responsive">
+    <table class="table dataTable align-middle">
+      <thead>
+        <tr>
+          <th style="width: 90px;">Row</th>
+          <th>Identifier / Record</th>
+          <th>Validation / Integrity Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rej in summary.rejected_details %}
+        <tr>
+          <td class="mono fw-bold text-muted">#{{ rej.row }}</td>
+          <td class="mono text-light">{{ rej.data }}</td>
+          <td><span class="badge bg-danger-subtle text-danger px-2 py-1 rounded">{{ rej.reason }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ====================================================================
+     TABBED DATA IMPORT WORKBENCH
+     ==================================================================== -->
+<div class="glass-card p-4 animate-stagger">
+  <ul class="nav nav-pills gap-2 mb-4" id="importTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm active" id="dept-tab" data-bs-toggle="tab" data-bs-target="#dept-pane" type="button" role="tab">
+        <i class="bi bi-building me-1 text-indigo"></i>1. Departments
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="course-tab" data-bs-toggle="tab" data-bs-target="#course-pane" type="button" role="tab">
+        <i class="bi bi-journal-code me-1 text-cyan"></i>2. Courses
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="student-tab" data-bs-toggle="tab" data-bs-target="#student-pane" type="button" role="tab">
+        <i class="bi bi-people me-1 text-violet"></i>3. Students
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="enroll-tab" data-bs-toggle="tab" data-bs-target="#enroll-pane" type="button" role="tab">
+        <i class="bi bi-person-check me-1 text-success"></i>4. Enrollments
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="photo-tab" data-bs-toggle="tab" data-bs-target="#photo-pane" type="button" role="tab">
+        <i class="bi bi-file-earmark-zip me-1 text-warning"></i>5. Bulk Photos ZIP
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link btn-secondary-glass btn-sm" id="idcard-tab" data-bs-toggle="tab" data-bs-target="#idcard-pane" type="button" role="tab">
+        <i class="bi bi-person-vcard me-1 text-primary"></i>6. Bulk ID Cards ZIP
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="importTabsContent">
+    <!-- PANE 1: DEPARTMENTS -->
+    <div class="tab-pane fade show active" id="dept-pane" role="tabpanel">
+      <div class="p-3 glass-card-subtle mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <h6 class="fw-bold mb-1">Step 1: Academic Departments CSV Import</h6>
+            <div class="text-secondary small">Required columns: <code>dept_name</code>. Optional: <code>dept_head</code>.</div>
+          </div>
+          <a href="{{ url_for('imports.download_template', target='departments') }}" class="btn-secondary-glass btn-sm">
+            <i class="bi bi-download me-1"></i>Sample Template CSV
+          </a>
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('imports.import_csv', target='departments') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label-glass">Select Departments CSV File</label>
+          <input type="file" name="csv_file" class="form-glass-control" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn-primary-glass">
+          <i class="bi bi-cloud-arrow-up-fill me-2"></i>Execute Departments Import
+        </button>
+      </form>
+    </div>
+
+    <!-- PANE 2: COURSES -->
+    <div class="tab-pane fade" id="course-pane" role="tabpanel">
+      <div class="p-3 glass-card-subtle mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <h6 class="fw-bold mb-1">Step 2: Courses & Curriculum CSV Import</h6>
+            <div class="text-secondary small">Required columns: <code>course_code</code>, <code>title</code>, <code>credits</code>, <code>dept_id</code>.</div>
+          </div>
+          <a href="{{ url_for('imports.download_template', target='courses') }}" class="btn-secondary-glass btn-sm">
+            <i class="bi bi-download me-1"></i>Sample Template CSV
+          </a>
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('imports.import_csv', target='courses') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label-glass">Select Courses CSV File</label>
+          <input type="file" name="csv_file" class="form-glass-control" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn-primary-glass">
+          <i class="bi bi-cloud-arrow-up-fill me-2"></i>Execute Courses Import
+        </button>
+      </form>
+    </div>
+
+    <!-- PANE 3: STUDENTS -->
+    <div class="tab-pane fade" id="student-pane" role="tabpanel">
+      <div class="p-3 glass-card-subtle mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <h6 class="fw-bold mb-1">Step 3: Students Demographic CSV Import</h6>
+            <div class="text-secondary small">Required columns: <code>student_id</code>, <code>full_name</code>, <code>email</code>, <code>dept_id</code>. Optional: <code>phone</code>, <code>dob</code> (YYYY-MM-DD), <code>enrollment_date</code> (YYYY-MM-DD).</div>
+          </div>
+          <a href="{{ url_for('imports.download_template', target='students') }}" class="btn-secondary-glass btn-sm">
+            <i class="bi bi-download me-1"></i>Sample Template CSV
+          </a>
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('imports.import_csv', target='students') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label-glass">Select Students CSV File</label>
+          <input type="file" name="csv_file" class="form-glass-control" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn-primary-glass">
+          <i class="bi bi-cloud-arrow-up-fill me-2"></i>Execute Students Import
+        </button>
+      </form>
+    </div>
+
+    <!-- PANE 4: ENROLLMENTS -->
+    <div class="tab-pane fade" id="enroll-pane" role="tabpanel">
+      <div class="p-3 glass-card-subtle mb-4">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div>
+            <h6 class="fw-bold mb-1">Step 4: Course Enrollments CSV Import</h6>
+            <div class="text-secondary small">Required columns: <code>student_id</code>, <code>course_code</code>, <code>semester</code>. Enforces foreign key existence and duplicate rejection.</div>
+          </div>
+          <a href="{{ url_for('imports.download_template', target='enrollments') }}" class="btn-secondary-glass btn-sm">
+            <i class="bi bi-download me-1"></i>Sample Template CSV
+          </a>
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('imports.import_csv', target='enrollments') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label-glass">Select Enrollments CSV File</label>
+          <input type="file" name="csv_file" class="form-glass-control" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn-primary-glass">
+          <i class="bi bi-cloud-arrow-up-fill me-2"></i>Execute Enrollments Import
+        </button>
+      </form>
+    </div>
+
+    <!-- PANE 5: BULK PHOTOS ZIP -->
+    <div class="tab-pane fade" id="photo-pane" role="tabpanel">
+      <div class="p-3 glass-card-subtle mb-4">
+        <h6 class="fw-bold mb-1">Step 5: Bulk Student Photos ZIP Processing</h6>
+        <div class="text-secondary small">
+          Package your student images inside a single ZIP archive. Name each file with the corresponding <code>&lt;student_id&gt;.jpg</code>, <code>.png</code>, or <code>.webp</code> (e.g. <code>STU2026001.jpg</code>).
+          The engine validates MIME/Pillow integrity, strips EXIF metadata, resizes & center-crops to square 400x400 WebP, and links directly to the student records.
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('imports.import_photos_zip') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label-glass">Select Photos ZIP Archive (Max 32MB)</label>
+          <input type="file" name="zip_file" class="form-glass-control" accept=".zip" required>
+        </div>
+        <button type="submit" class="btn-primary-glass">
+          <i class="bi bi-images me-2"></i>Process & Link Student Avatars
+        </button>
+      </form>
+    </div>
+
+    <!-- PANE 6: BULK OFFICIAL ID CARDS ZIP -->
+    <div class="tab-pane fade" id="idcard-pane" role="tabpanel">
+      <div class="p-3 glass-card-subtle mb-4">
+        <h6 class="fw-bold mb-1">Step 6: Bulk Official Student ID Cards ZIP Processing</h6>
+        <div class="text-secondary small">
+          Package student physical ID card scans in a ZIP archive named by Student PIN: <code>&lt;student_id&gt;.jpg/.png/.webp</code> (e.g. <code>26MLA08006.jpg</code>), or with <code>_front</code> / <code>_back</code> suffixes.
+          Preserves exact ID card orientation & full aspect ratio at crisp high resolution and auto-displays on the Student Self-Service Portal.
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('imports.import_id_cards_zip') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label-glass">Select Official ID Cards ZIP Archive (Max 32MB)</label>
+          <input type="file" name="zip_file" class="form-glass-control" accept=".zip" required>
+        </div>
+        <button type="submit" class="btn-primary-glass">
+          <i class="bi bi-person-vcard-fill me-2"></i>Process & Assign Official ID Cards
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

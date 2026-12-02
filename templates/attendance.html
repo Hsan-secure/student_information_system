@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Interactive Attendance Console{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+  <div>
+    <h2 class="fw-bold mb-1">Interactive <span style="color: var(--accent-primary);">Attendance Console</span></h2>
+    <p class="text-secondary mb-0 small">Log student daily attendance, toggle statuses, and execute bulk upserts.</p>
+  </div>
+</div>
+
+<!-- Course & Date Selection Bar -->
+<div class="glass-card p-4 mb-4 animate-stagger">
+  <form method="GET" action="{{ url_for('academic.attendance') }}" class="row g-3 align-items-end">
+    <div class="col-12 col-md-5">
+      <label class="form-label-glass">Select Course *</label>
+      <select name="course_code" class="form-glass-control" required onchange="this.form.submit();">
+        <option value="" disabled {% if not selected_course %}selected{% endif %}>Choose course...</option>
+        {% for c in courses %}
+        <option value="{{ c.course_code }}" {% if selected_course == c.course_code %}selected{% endif %}>
+          {{ c.course_code }} - {{ c.title }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 col-md-4">
+      <label class="form-label-glass">Session Date *</label>
+      <input type="date" name="att_date" class="form-glass-control" value="{{ selected_date }}" required onchange="this.form.submit();">
+    </div>
+    <div class="col-12 col-md-3">
+      <button type="submit" class="btn-primary-glass w-100 justify-content-center">
+        <i class="bi bi-filter me-1"></i>Load Roster
+      </button>
+    </div>
+  </form>
+</div>
+
+{% if selected_course %}
+<!-- Enrolled Students Attendance Form -->
+<form method="POST" action="{{ url_for('academic.save_attendance') }}" class="animate-stagger">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="course_code" value="{{ selected_course }}">
+  <input type="hidden" name="att_date" value="{{ selected_date }}">
+
+  <div class="glass-card p-4 mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <div>
+        <h5 class="fw-bold mb-0">Class Roster: <span class="text-cyan">{{ selected_course }}</span></h5>
+        <span class="text-secondary small">Session Date: <span class="mono">{{ selected_date }}</span> • {{ roster|length }} Enrolled Students</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <!-- One-Click Spring Button: Mark All Present -->
+        <button type="button" id="markAllPresentBtn" class="btn-secondary-glass btn-sm">
+          <i class="bi bi-check-all text-success me-1"></i>Mark All Present
+        </button>
+        <button type="submit" class="btn-primary-glass btn-sm">
+          <i class="bi bi-cloud-arrow-up-fill me-1"></i>Save Attendance
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table dataTable align-middle">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Student ID</th>
+            <th class="text-center">Status Toggle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in roster %}
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-3">
+                <img src="{% if r.photo_path %}{{ url_for('static', filename=r.photo_path) }}{% else %}{{ url_for('static', filename='img/default_avatar.svg') }}{% endif %}" 
+                     alt="{{ r.full_name }}" 
+                     class="rounded-circle" 
+                     style="width: 38px; height: 38px; object-fit: cover;"
+                     onerror="this.src='{{ url_for('static', filename='img/default_avatar.svg') }}'">
+                <strong class="text-light">{{ r.full_name }}</strong>
+              </div>
+            </td>
+            <td class="mono fw-semibold text-indigo">{{ r.student_id }}</td>
+            <td class="text-center">
+              <input type="hidden" name="enrollment_id" value="{{ r.enrollment_id }}">
+              
+              <!-- Glass Toggle Switch -->
+              <div class="form-check form-switch d-inline-block">
+                <input class="form-check-input attendance-toggle" 
+                       type="checkbox" 
+                       name="status_{{ r.enrollment_id }}" 
+                       id="toggle_{{ r.enrollment_id }}"
+                       value="Present"
+                       {% if r.current_status == 'Present' %}checked{% endif %}
+                       style="width: 48px; height: 24px; cursor: pointer;">
+                <label class="form-check-label ms-2 small fw-semibold status-label" for="toggle_{{ r.enrollment_id }}">
+                  {% if r.current_status == 'Present' %}
+                    <span class="text-success">Present</span>
+                  {% else %}
+                    <span class="text-danger">Absent</span>
+                  {% endif %}
+                </label>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="3" class="text-center py-5 text-muted">
+              No students are currently enrolled in <strong>{{ selected_course }}</strong>. 
+              Enroll students first via the Enrollment Manager.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if roster %}
+    <div class="border-top border-secondary border-opacity-10 pt-3 text-end">
+      <button type="submit" class="btn-primary-glass">
+        <i class="bi bi-save2-fill me-2"></i>Commit Session Attendance
+      </button>
+    </div>
+    {% endif %}
+  </div>
+</form>
+{% else %}
+<div class="glass-card p-5 text-center text-muted">
+  <i class="bi bi-calendar-event fs-1 text-indigo d-block mb-3"></i>
+  <h5>Select a Course & Date to Begin</h5>
+  <p class="small text-secondary mb-0">Use the selector bar above to pull the active student roster for the chosen session.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Update text label on toggle change
+  document.querySelectorAll('.attendance-toggle').forEach(chk => {
+    chk.addEventListener('change', () => {
+      const label = chk.closest('.form-check').querySelector('.status-label');
+      if (chk.checked) {
+        label.innerHTML = '<span class="text-success">Present</span>';
+      } else {
+        label.innerHTML = '<span class="text-danger">Absent</span>';
+      }
+    });
+  });
+
+  // Mark all present button with spring animation
+  const markAllBtn = document.getElementById('markAllPresentBtn');
+  if (markAllBtn) {
+    markAllBtn.addEventListener('click', () => {
+      document.querySelectorAll('.attendance-toggle').forEach(chk => {
+        chk.checked = true;
+        const label = chk.closest('.form-check').querySelector('.status-label');
+        if (label) label.innerHTML = '<span class="text-success">Present</span>';
+      });
+
+      if (typeof anime !== 'undefined') {
+        anime({
+          targets: markAllBtn,
+          scale: [0.92, 1.08, 1],
+          duration: 350,
+          easing: 'easeOutElastic(1, .6)'
+        });
+      }
+    });
+  }
+});
+</script>
+{% endblock %}
