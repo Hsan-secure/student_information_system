@@ -283,6 +283,94 @@ def get_demo_students(course_code):
             }
         ]
 
+def _fetch_course_roster_telemetry(course_code):
+    """Fetches complete student roster, attendance velocity, and marks for a course in 2 batched queries."""
+    raw_rows = query_db(
+        "SELECT e.enrollment_id, e.semester, e.enrolled_at, "
+        "s.student_id, s.full_name, s.email, s.phone, s.photo_path, d.dept_name, "
+        "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS student_recorded_sessions, "
+        "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+        " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_sessions, "
+        "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS mid_score, "
+        "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS fin_score "
+        "FROM Enrollment e "
+        "JOIN Student s ON e.student_id = s.student_id "
+        "JOIN Department d ON s.dept_id = d.dept_id "
+        "WHERE e.course_code = %s "
+        "ORDER BY s.student_id ASC",
+        (course_code,)
+    ) or []
+
+    course_sessions_row = query_db(
+        "SELECT COUNT(DISTINCT a.att_date) AS total_course_sessions "
+        "FROM Attendance a "
+        "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
+        "WHERE e.course_code = %s",
+        (course_code,),
+        one=True
+    )
+    course_total_sessions = to_int(course_sessions_row.get("total_course_sessions") if course_sessions_row else 0)
+
+    students = []
+    for row in raw_rows:
+        student_recorded = to_int(row.get("student_recorded_sessions"))
+        attended_sessions = to_int(row.get("attended_sessions"))
+        effective_total_sessions = max(student_recorded, course_total_sessions)
+        att_pct = round((float(attended_sessions) / float(effective_total_sessions)) * 100.0, 1) if effective_total_sessions > 0 else 0.0
+
+        mid_score = to_float(row["mid_score"]) if row.get("mid_score") is not None else None
+        fin_score = to_float(row["fin_score"]) if row.get("fin_score") is not None else None
+
+        if mid_score is not None and fin_score is not None:
+            weighted_score = round((0.40 * float(mid_score)) + (0.60 * float(fin_score)), 1)
+        elif mid_score is not None:
+            weighted_score = round(float(mid_score), 1)
+        elif fin_score is not None:
+            weighted_score = round(float(fin_score), 1)
+        else:
+            weighted_score = None
+
+        letter_grade = compute_letter_grade(weighted_score)
+
+        if effective_total_sessions == 0:
+            standing, status_color, att_badge = "No Sessions Yet", "secondary", "New"
+        elif att_pct < 75.0:
+            standing, status_color, att_badge = "Attendance Alert", "danger", "Critical"
+        elif weighted_score is not None and weighted_score < 50.0:
+            standing, status_color, att_badge = "Academic Warning", "warning", "Warning"
+        elif weighted_score is not None and weighted_score >= 90.0:
+            standing, status_color, att_badge = "Dean's List", "success", "Optimal"
+        elif weighted_score is not None and weighted_score >= 75.0:
+            standing, status_color, att_badge = "Good Standing", "success", "Optimal"
+        elif att_pct >= 75.0:
+            standing, status_color, att_badge = "Good Standing", "success", "Optimal"
+        else:
+            standing, status_color, att_badge = "Needs Review", "warning", "Warning"
+
+        students.append({
+            "enrollment_id": row["enrollment_id"],
+            "student_id": row["student_id"],
+            "full_name": row["full_name"],
+            "email": row["email"],
+            "phone": row.get("phone", ""),
+            "photo_path": row.get("photo_path"),
+            "dept_name": row["dept_name"],
+            "semester": row["semester"],
+            "enrolled_at": str(row["enrolled_at"]),
+            "total_sessions": effective_total_sessions,
+            "attended_sessions": attended_sessions,
+            "attendance_pct": float(att_pct),
+            "attendance_badge": att_badge,
+            "midterm_score": mid_score,
+            "final_score": fin_score,
+            "weighted_score": weighted_score,
+            "letter_grade": letter_grade,
+            "academic_standing": standing,
+            "status_color": status_color,
+        })
+    return students
+
+
 @faculty_bp.route("/")
 @faculty_bp.route("/course/<course_code>")
 @login_required
@@ -331,133 +419,11 @@ def index(course_code=None):
     # Active course details
     selected_course = next((c for c in courses if c["course_code"] == course_code), courses[0] if courses else None)
 
-    # 2. Fetch enrolled students for selected course with attendance and grades
+    # 2. Fetch enrolled students for selected course in batched query (eliminates N+1 round trips)
     students = []
     try:
         if selected_course:
-            # Query enrolled students
-            raw_enrollments = query_db(
-                "SELECT e.enrollment_id, e.semester, e.enrolled_at, "
-                "s.student_id, s.full_name, s.email, s.phone, s.photo_path, d.dept_name "
-                "FROM Enrollment e "
-                "JOIN Student s ON e.student_id = s.student_id "
-                "JOIN Department d ON s.dept_id = d.dept_id "
-                "WHERE e.course_code = %s "
-                "ORDER BY s.student_id ASC",
-                (selected_course["course_code"],)
-            ) or []
-
-            # Query total distinct sessions held for this course
-            course_sessions_row = query_db(
-                "SELECT COUNT(DISTINCT a.att_date) AS total_course_sessions "
-                "FROM Attendance a "
-                "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
-                "WHERE e.course_code = %s",
-                (selected_course["course_code"],),
-                one=True
-            )
-            course_total_sessions = to_int(course_sessions_row.get("total_course_sessions") if course_sessions_row else 0)
-
-            if raw_enrollments:
-                for row in raw_enrollments:
-                    eid = row["enrollment_id"]
-
-                    # Student-specific attendance telemetry
-                    att_row = query_db(
-                        "SELECT COUNT(attendance_id) AS student_recorded_sessions, "
-                        "COALESCE(SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END), 0) AS attended_sessions "
-                        "FROM Attendance WHERE enrollment_id = %s",
-                        (eid,),
-                        one=True
-                    )
-                    student_recorded = to_int(att_row.get("student_recorded_sessions") if att_row else 0)
-                    attended_sessions = to_int(att_row.get("attended_sessions") if att_row else 0)
-
-                    # Dynamic total sessions: evaluated against course sessions conducted
-                    effective_total_sessions = max(student_recorded, course_total_sessions)
-
-                    if effective_total_sessions > 0:
-                        att_pct = round((float(attended_sessions) / float(effective_total_sessions)) * 100.0, 1)
-                    else:
-                        att_pct = 0.0
-
-                    # Marks telemetry
-                    midterm_row = query_db(
-                        "SELECT score FROM Marks WHERE enrollment_id = %s AND exam_type = 'Midterm'",
-                        (eid,),
-                        one=True
-                    )
-                    final_row = query_db(
-                        "SELECT score FROM Marks WHERE enrollment_id = %s AND exam_type = 'Final'",
-                        (eid,),
-                        one=True
-                    )
-                    mid_score = to_float(midterm_row["score"]) if midterm_row and midterm_row["score"] is not None else None
-                    fin_score = to_float(final_row["score"]) if final_row and final_row["score"] is not None else None
-
-                    # Compute weighted total (40% Midterm + 60% Final)
-                    if mid_score is not None and fin_score is not None:
-                        weighted_score = round((0.40 * float(mid_score)) + (0.60 * float(fin_score)), 1)
-                    elif mid_score is not None:
-                        weighted_score = round(float(mid_score), 1)
-                    elif fin_score is not None:
-                        weighted_score = round(float(fin_score), 1)
-                    else:
-                        weighted_score = None
-
-                    letter_grade = compute_letter_grade(weighted_score)
-
-                    # Determine Dynamic Academic & Attendance Standing
-                    if effective_total_sessions == 0:
-                        standing = "No Sessions Yet"
-                        status_color = "secondary"
-                        att_badge = "New"
-                    elif att_pct < 75.0:
-                        standing = "Attendance Alert"
-                        status_color = "danger"
-                        att_badge = "Critical"
-                    elif weighted_score is not None and weighted_score < 50.0:
-                        standing = "Academic Warning"
-                        status_color = "warning"
-                        att_badge = "Warning"
-                    elif weighted_score is not None and weighted_score >= 90.0:
-                        standing = "Dean's List"
-                        status_color = "success"
-                        att_badge = "Optimal"
-                    elif weighted_score is not None and weighted_score >= 75.0:
-                        standing = "Good Standing"
-                        status_color = "success"
-                        att_badge = "Optimal"
-                    elif att_pct >= 75.0:
-                        standing = "Good Standing"
-                        status_color = "success"
-                        att_badge = "Optimal"
-                    else:
-                        standing = "Needs Review"
-                        status_color = "warning"
-                        att_badge = "Warning"
-
-                    students.append({
-                        "enrollment_id": eid,
-                        "student_id": row["student_id"],
-                        "full_name": row["full_name"],
-                        "email": row["email"],
-                        "phone": row.get("phone", ""),
-                        "photo_path": row.get("photo_path"),
-                        "dept_name": row["dept_name"],
-                        "semester": row["semester"],
-                        "enrolled_at": str(row["enrolled_at"]),
-                        "total_sessions": effective_total_sessions,
-                        "attended_sessions": attended_sessions,
-                        "attendance_pct": float(att_pct),
-                        "attendance_badge": att_badge,
-                        "midterm_score": mid_score,
-                        "final_score": fin_score,
-                        "weighted_score": weighted_score,
-                        "letter_grade": letter_grade,
-                        "academic_standing": standing,
-                        "status_color": status_color
-                    })
+            students = _fetch_course_roster_telemetry(selected_course["course_code"])
     except Exception:
         students = []
 
@@ -506,71 +472,24 @@ def export_roster(course_code):
     """Generates and downloads a clean CSV report of the course student roster."""
     students = []
     try:
-        raw_enrollments = query_db(
-            "SELECT e.enrollment_id, e.semester, e.enrolled_at, "
-            "s.student_id, s.full_name, s.email, d.dept_name "
-            "FROM Enrollment e "
-            "JOIN Student s ON e.student_id = s.student_id "
-            "JOIN Department d ON s.dept_id = d.dept_id "
-            "WHERE e.course_code = %s "
-            "ORDER BY s.student_id ASC",
-            (course_code,)
-        ) or []
-
-        # Query total distinct sessions held for this course
-        course_sessions_row = query_db(
-            "SELECT COUNT(DISTINCT a.att_date) AS total_course_sessions "
-            "FROM Attendance a "
-            "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
-            "WHERE e.course_code = %s",
-            (course_code,),
-            one=True
-        )
-        course_total_sessions = to_int(course_sessions_row.get("total_course_sessions") if course_sessions_row else 0)
-
-        if raw_enrollments:
-            for row in raw_enrollments:
-                eid = row["enrollment_id"]
-                att_row = query_db(
-                    "SELECT COUNT(attendance_id) AS student_recorded_sessions, "
-                    "COALESCE(SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END), 0) AS attended_sessions "
-                    "FROM Attendance WHERE enrollment_id = %s",
-                    (eid,),
-                    one=True
-                )
-                student_recorded = to_int(att_row.get("student_recorded_sessions") if att_row else 0)
-                att_s = to_int(att_row.get("attended_sessions") if att_row else 0)
-                total_s = max(student_recorded, course_total_sessions)
-                att_pct = round((float(att_s) / float(total_s)) * 100.0, 1) if total_s > 0 else 0.0
-
-                mid_row = query_db("SELECT score FROM Marks WHERE enrollment_id = %s AND exam_type = 'Midterm'", (eid,), one=True)
-                fin_row = query_db("SELECT score FROM Marks WHERE enrollment_id = %s AND exam_type = 'Final'", (eid,), one=True)
-
-                mid = to_float(mid_row["score"]) if mid_row and mid_row["score"] is not None else None
-                fin = to_float(fin_row["score"]) if fin_row and fin_row["score"] is not None else None
-
-                if mid is not None and fin is not None:
-                    weighted = round(0.40 * float(mid) + 0.60 * float(fin), 1)
-                elif mid is not None:
-                    weighted = round(float(mid), 1)
-                elif fin is not None:
-                    weighted = round(float(fin), 1)
-                else:
-                    weighted = None
-
-                students.append({
-                    "Student ID": row["student_id"],
-                    "Full Name": row["full_name"],
-                    "Department": row["dept_name"],
-                    "Semester": row["semester"],
-                    "Attended Sessions": att_s,
-                    "Total Sessions": total_s,
-                    "Attendance %": att_pct,
-                    "Midterm Score (40%)": mid if mid is not None else "N/A",
-                    "Final Score (60%)": fin if fin is not None else "N/A",
-                    "Weighted Score": weighted if weighted is not None else "N/A",
-                    "Grade": compute_letter_grade(weighted)
-                })
+        roster = _fetch_course_roster_telemetry(course_code)
+        for row in roster:
+            mid = row["midterm_score"]
+            fin = row["final_score"]
+            weighted = row["weighted_score"]
+            students.append({
+                "Student ID": row["student_id"],
+                "Full Name": row["full_name"],
+                "Department": row["dept_name"],
+                "Semester": row["semester"],
+                "Attended Sessions": row["attended_sessions"],
+                "Total Sessions": row["total_sessions"],
+                "Attendance %": row["attendance_pct"],
+                "Midterm Score (40%)": mid if mid is not None else "N/A",
+                "Final Score (60%)": fin if fin is not None else "N/A",
+                "Weighted Score": weighted if weighted is not None else "N/A",
+                "Grade": row["letter_grade"]
+            })
     except Exception:
         students = []
 

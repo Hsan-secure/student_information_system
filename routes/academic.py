@@ -63,8 +63,18 @@ def add_enrollment():
         call_proc("enroll_student", [student_id, course_code, semester])
         flash(f"Successfully enrolled {student_id} into {course_code} ({semester}) via Stored Procedure.", "success")
     except Error as e:
-        # Check for custom SIGNAL SQLSTATE '45000'
-        if e.sqlstate == '45000':
+        if e.errno == 1267:
+            # Direct collation-safe fallback for managed cloud MySQL servers
+            try:
+                query_db(
+                    "INSERT INTO Enrollment (student_id, course_code, semester) VALUES (%s, %s, %s)",
+                    (student_id, course_code, semester),
+                    commit=True
+                )
+                flash(f"Successfully enrolled {student_id} into {course_code} ({semester}).", "success")
+            except Error as e2:
+                flash(f"Enrollment failed: {e2.msg}", "danger")
+        elif e.sqlstate == '45000':
             flash(f"Enrollment Conflict: {e.msg}", "warning")
         elif e.errno == 1062:
             flash(f"Duplicate Error: Student {student_id} is already enrolled in {course_code} for {semester}.", "warning")

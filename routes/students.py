@@ -422,12 +422,60 @@ def delete(student_id):
 
     return redirect(url_for("students.index"))
 
+def _fetch_student_academic_data(student_id):
+    """
+    Fetches student attendance stats and marksheet in a single collation-safe,
+    batched SQL round-trip for instant cloud performance.
+    """
+    rows = query_db(
+        "SELECT e.enrollment_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
+        "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
+        "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+        " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
+        "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
+        " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
+        " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
+        "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
+        "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
+        "FROM Enrollment e "
+        "JOIN Course c ON e.course_code = c.course_code "
+        "WHERE e.student_id = %s "
+        "ORDER BY c.course_code ASC",
+        (student_id,)
+    ) or []
+
+    attendance_stats = []
+    for r in rows:
+        rec_s = int(r.get("rec_sessions") or 0)
+        course_s = int(r.get("course_total_sessions") or 0)
+        total_s = max(rec_s, course_s)
+        att_s = int(r.get("attended_classes") or 0)
+        att_pct = round((att_s / total_s) * 100.0, 2) if total_s > 0 else 0.0
+        attendance_stats.append({
+            "course_code": r["course_code"],
+            "course_title": r["course_title"],
+            "semester": r["semester"],
+            "total_classes": total_s,
+            "attended_classes": att_s,
+            "attendance_pct": att_pct,
+        })
+
+    marksheet = process_student_marksheet(rows)
+    total_classes = sum(a["total_classes"] for a in attendance_stats)
+    attended_classes = sum(a["attended_classes"] for a in attendance_stats)
+    overall_attendance = round((attended_classes / total_classes * 100), 1) if total_classes > 0 else 0.0
+    valid_scores = [float(m["weighted_total"]) for m in marksheet if m.get("weighted_total") is not None and m.get("letter_grade") != "N/A"]
+    overall_avg_mark = round(sum(valid_scores) / len(valid_scores), 1) if valid_scores else 0.0
+    total_credits = sum(int(m.get("credits", 0)) for m in marksheet if m.get("credits"))
+
+    return attendance_stats, marksheet, overall_attendance, overall_avg_mark, total_credits
+
+
 @students_bp.route("/profile/<student_id>")
 @login_required
 def profile(student_id):
     """
     Renders the Comprehensive 3D Student Profile & Printable ID Card.
-    Executes stored procedures `attendance_percentage` and `student_marksheet`.
     """
     try:
         student = query_db(
@@ -443,22 +491,8 @@ def profile(student_id):
             flash(f"Student '{student_id}' not found in database.", "warning")
             return redirect(url_for("students.index"))
 
-        # Stored Procedure: attendance_percentage for each course
-        attendance_stats = call_proc("attendance_percentage", [student_id, ""]) or []
-
-        # Stored Procedure: student_marksheet
-        marksheet = process_student_marksheet(call_proc("student_marksheet", [student_id]) or [])
-
-        # Calculate overall attendance and GPA preview
-        total_classes = sum(int(a.get("total_classes", 0)) for a in attendance_stats)
-        attended_classes = sum(int(a.get("attended_classes", 0)) for a in attendance_stats)
-        overall_attendance = round((attended_classes / total_classes * 100), 1) if total_classes > 0 else 0.0
-
-        # Calculate average grade
-        valid_scores = [float(m["weighted_total"]) for m in marksheet if m.get("weighted_total") is not None and m.get("letter_grade") != "N/A"]
-        overall_avg_mark = round(sum(valid_scores) / len(valid_scores), 1) if valid_scores else 0.0
-
         id_card_front, id_card_back = resolve_student_id_card(student)
+        attendance_stats, marksheet, overall_attendance, overall_avg_mark, _ = _fetch_student_academic_data(student["student_id"])
 
     except Exception as e:
         flash(f"Error compiling student academic profile: {e}", "danger")
@@ -566,25 +600,8 @@ def portal():
                 )
             elif student:
                 resolved_sid = student["student_id"]
-
-                # Stored Procedure: attendance_percentage for each course
-                attendance_stats = call_proc("attendance_percentage", [resolved_sid, ""]) or []
-
-                # Stored Procedure: student_marksheet
-                marksheet = process_student_marksheet(call_proc("student_marksheet", [resolved_sid]) or [])
-
-                # Calculate overall attendance
-                total_classes = sum(int(a.get("total_classes", 0)) for a in attendance_stats)
-                attended_classes = sum(int(a.get("attended_classes", 0)) for a in attendance_stats)
-                overall_attendance = round((attended_classes / total_classes * 100), 1) if total_classes > 0 else 0.0
-
-                # Calculate average score & total credits
-                valid_scores = [float(m["weighted_total"]) for m in marksheet if m.get("weighted_total") is not None and m.get("letter_grade") != "N/A"]
-                overall_avg_mark = round(sum(valid_scores) / len(valid_scores), 1) if valid_scores else 0.0
-                total_credits = sum(int(m.get("credits", 0)) for m in marksheet if m.get("credits"))
-
-                # Automatically resolve official physical ID card image by PIN
                 id_card_front, id_card_back = resolve_student_id_card(student)
+                attendance_stats, marksheet, overall_attendance, overall_avg_mark, total_credits = _fetch_student_academic_data(resolved_sid)
         except Exception as e:
             flash(f"Error querying student portal data: {e}", "danger")
 

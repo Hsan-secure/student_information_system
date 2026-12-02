@@ -256,9 +256,9 @@ END //
 -- Procedure 1: enroll_student
 -- Safely enrolls a student into a course for a semester, validating existence
 CREATE PROCEDURE enroll_student (
-    IN p_student_id VARCHAR(30),
-    IN p_course_code VARCHAR(20),
-    IN p_semester VARCHAR(20)
+    IN p_student_id VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_course_code VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_semester VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
     DECLARE v_student_exists INT DEFAULT 0;
@@ -290,8 +290,8 @@ END //
 -- Procedure 2: attendance_percentage
 -- Returns total classes, attended classes, and calculated attendance percentage for a student in a course
 CREATE PROCEDURE attendance_percentage (
-    IN p_student_id VARCHAR(30),
-    IN p_course_code VARCHAR(20)
+    IN p_student_id VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    IN p_course_code VARCHAR(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
     SELECT 
@@ -318,7 +318,7 @@ END //
 -- Procedure 3: student_marksheet
 -- Computes continuous evaluation: Midterm (40%), Final (60%), or evaluated score if pending
 CREATE PROCEDURE student_marksheet (
-    IN p_student_id VARCHAR(30)
+    IN p_student_id VARCHAR(30) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
 )
 BEGIN
     SELECT 

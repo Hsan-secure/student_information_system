@@ -9,6 +9,7 @@ from flask import Blueprint, render_template, request, make_response, flash, red
 import pandas as pd
 from db import query_db, call_proc
 from routes.auth import login_required
+from routes.students import _fetch_student_academic_data
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/reports")
 
@@ -79,7 +80,7 @@ def index():
                 one=True
             )
             if student_details:
-                marksheet_records = call_proc("student_marksheet", [selected_student]) or []
+                _, marksheet_records, _, _, _ = _fetch_student_academic_data(selected_student)
 
         # 4. Course Attendance Roster
         if selected_course:
@@ -182,7 +183,7 @@ def export_csv():
     elif report_type == "marksheet":
         student_id = request.args.get("student_id", "")
         if student_id:
-            data_records = call_proc("student_marksheet", [student_id]) or []
+            _, data_records, _, _, _ = _fetch_student_academic_data(student_id)
             filename = f"marksheet_{student_id}.csv"
 
     elif report_type == "departments":

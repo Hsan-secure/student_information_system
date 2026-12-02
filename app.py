@@ -5,6 +5,7 @@ and upload directory structures.
 """
 
 import os
+import gzip
 import logging
 from datetime import timedelta
 from flask import Flask, render_template, session, redirect, url_for, request, jsonify
@@ -35,6 +36,7 @@ def create_app():
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if is_prod:
         app.config["SESSION_COOKIE_SECURE"] = True
+        app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 604800  # 7 days static cache in production
     app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024  # 32 MB max request for bulk photo ZIP
     app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "static", "photos")
     app.config["ID_CARD_FOLDER"] = os.path.join(app.root_path, "static", "id_cards")
@@ -93,6 +95,34 @@ def create_app():
     @app.route("/healthz")
     def healthz():
         return jsonify({"status": "ok", "service": "mits-sis"}), 200
+
+    # Lightweight Gzip compression for fast cloud delivery
+    @app.after_request
+    def compress_response(response):
+        if (
+            response.status_code < 200
+            or response.status_code >= 300
+            or response.direct_passthrough
+            or "Content-Encoding" in response.headers
+        ):
+            return response
+        accept_enc = request.headers.get("Accept-Encoding", "")
+        if "gzip" not in accept_enc.lower():
+            return response
+        ct = response.content_type or ""
+        if not any(t in ct for t in ("text/html", "text/css", "application/javascript", "application/json")):
+            return response
+        data = response.get_data()
+        if len(data) < 1024:
+            return response
+        compressed = gzip.compress(data, compresslevel=6)
+        response.set_data(compressed)
+        response.headers["Content-Encoding"] = "gzip"
+        response.headers["Content-Length"] = str(len(compressed))
+        vary = response.headers.get("Vary", "")
+        if "Accept-Encoding" not in vary:
+            response.headers["Vary"] = (vary + ", Accept-Encoding").strip(", ")
+        return response
 
     # Error Handlers
     @app.errorhandler(404)
