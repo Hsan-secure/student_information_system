@@ -442,6 +442,12 @@ function switchChartMode(mode) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  const preloaded = {{ initial_charts|tojson|safe if initial_charts is defined else 'null' }};
+  if (preloaded) {
+    telemetryData = preloaded;
+    switchChartMode('performance');
+    return;
+  }
   fetch('/api/dashboard-charts')
     .then(res => res.json())
     .then(data => {

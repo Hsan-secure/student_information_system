@@ -4,7 +4,9 @@ Handles MySQL connections, parameterization, transaction rollbacks, and pooling.
 """
 
 import os
+import time
 import logging
+import threading
 from urllib.parse import urlparse, unquote
 from contextlib import contextmanager
 from dotenv import load_dotenv
@@ -42,8 +44,8 @@ def _resolve_db_config():
 
     cfg = {
         "pool_name": "sis_pool",
-        "pool_size": int(os.getenv("DB_POOL_SIZE", 5)),
-        "pool_reset_session": True,
+        "pool_size": int(os.getenv("DB_POOL_SIZE", 3)),
+        "pool_reset_session": False,
         "host": host,
         "port": port,
         "user": user,
@@ -65,9 +67,20 @@ def _resolve_db_config():
 
 logger = logging.getLogger(__name__)
 
-# Connection pool singleton
+# Connection pool singleton & write-invalidated read cache
 _pool = None
 _collation_checked = False
+_pool_lock = threading.Lock()
+_cache_lock = threading.Lock()
+_query_cache = {}
+_CACHE_TTL_SECONDS = 60.0
+_CACHE_MAX_ITEMS = 256
+
+
+def invalidate_db_cache():
+    """Clears all cached read results immediately after any database mutation."""
+    with _cache_lock:
+        _query_cache.clear()
 
 
 def _repair_cloud_collation(pool):
@@ -84,13 +97,7 @@ def _repair_cloud_collation(pool):
         cur.execute("SELECT @@collation_database AS db_col")
         row = cur.fetchone()
         db_col = (row or {}).get("db_col", "")
-        cur.execute(
-            "SELECT COUNT(*) AS mismatch FROM information_schema.PARAMETERS "
-            "WHERE SPECIFIC_SCHEMA = DATABASE() AND COLLATION_NAME IS NOT NULL AND COLLATION_NAME != 'utf8mb4_unicode_ci'"
-        )
-        m_row = cur.fetchone()
-        has_param_mismatch = (m_row or {}).get("mismatch", 0) > 0
-        if db_col != "utf8mb4_unicode_ci" or has_param_mismatch:
+        if db_col != "utf8mb4_unicode_ci":
             logger.info(f"Aligning Cloud MySQL collation ({db_col} -> utf8mb4_unicode_ci)...")
             cur.execute("ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
             cur.execute("DROP PROCEDURE IF EXISTS enroll_student")
@@ -224,16 +231,18 @@ def _repair_cloud_collation(pool):
 
 
 def get_pool():
-    """Initializes or returns the MySQL connection pool."""
+    """Initializes or returns the MySQL connection pool (thread-safe)."""
     global _pool
     if _pool is None:
-        try:
-            _pool = pooling.MySQLConnectionPool(**_resolve_db_config())
-            logger.info("Database connection pool initialized successfully.")
-            _repair_cloud_collation(_pool)
-        except Error as err:
-            logger.error(f"Failed to initialize connection pool: {err}")
-            raise
+        with _pool_lock:
+            if _pool is None:
+                try:
+                    _pool = pooling.MySQLConnectionPool(**_resolve_db_config())
+                    logger.info("Database connection pool initialized successfully.")
+                    _repair_cloud_collation(_pool)
+                except Error as err:
+                    logger.error(f"Failed to initialize connection pool: {err}")
+                    raise
     return _pool
 
 @contextmanager
@@ -258,28 +267,46 @@ def get_db_connection():
         if conn and conn.is_connected():
             conn.close()
 
+def _clone_cache_val(val, one):
+    if val is None:
+        return None
+    if one:
+        return dict(val)
+    return [dict(r) for r in val]
+
+
 def query_db(query, params=None, one=False, commit=False):
     """
-    Executes a parameterized SQL query safely.
-    
-    Args:
-        query (str): Parameterized SQL string with %s placeholders.
-        params (tuple|list, optional): Parameters for the query.
-        one (bool): If True, returns a single dictionary row or None.
-        commit (bool): If True, commits the transaction and returns lastrowid or affected rows.
-        
-    Returns:
-        list of dicts, single dict, or int (for commits).
+    Executes a parameterized SQL query safely with write-invalidated read caching.
     """
+    norm_params = tuple(params) if params else ()
+    cache_key = None
+    if not commit:
+        q_upper = query.lstrip().upper()
+        if q_upper.startswith("SELECT"):
+            cache_key = (query, norm_params, one)
+            now = time.monotonic()
+            with _cache_lock:
+                hit = _query_cache.get(cache_key)
+                if hit and (now - hit[0]) < _CACHE_TTL_SECONDS:
+                    return _clone_cache_val(hit[1], one)
+
     with get_db_connection() as conn:
         cursor = conn.cursor(dictionary=True)
         try:
-            cursor.execute(query, params or ())
+            cursor.execute(query, norm_params)
             if commit:
                 conn.commit()
+                invalidate_db_cache()
                 return cursor.lastrowid if cursor.lastrowid else cursor.rowcount
             result = cursor.fetchall()
-            return (result[0] if result else None) if one else result
+            out = (result[0] if result else None) if one else result
+            if cache_key is not None:
+                with _cache_lock:
+                    if len(_query_cache) >= _CACHE_MAX_ITEMS:
+                        _query_cache.clear()
+                    _query_cache[cache_key] = (time.monotonic(), _clone_cache_val(out, one))
+            return out
         except Error as err:
             conn.rollback()
             logger.error(f"Database query error: {err} | Query: {query} | Params: {params}")
@@ -306,6 +333,7 @@ def call_proc(proc_name, params=None):
             for result_cursor in cursor.stored_results():
                 records.extend(result_cursor.fetchall())
             conn.commit()
+            invalidate_db_cache()
             return records
         except Error as err:
             conn.rollback()
