@@ -8,6 +8,83 @@ document.addEventListener('DOMContentLoaded', () => {
   'use strict';
 
   // ====================================================================
+  // 0. INSTANT TAB PREFETCHER & TOP ROUTE PROGRESS BAR
+  // ====================================================================
+  const navBar = document.getElementById('nav-progress-bar');
+  let navBarTimer = null;
+
+  function startNavProgress() {
+    if (!navBar) return;
+    clearInterval(navBarTimer);
+    navBar.style.opacity = '1';
+    navBar.style.width = '28%';
+    let pct = 28;
+    navBarTimer = setInterval(() => {
+      pct = Math.min(92, pct + (92 - pct) * 0.18);
+      navBar.style.width = pct.toFixed(1) + '%';
+    }, 140);
+  }
+
+  function resetNavProgress() {
+    clearInterval(navBarTimer);
+    if (navBar) {
+      navBar.style.opacity = '0';
+      navBar.style.width = '0%';
+    }
+    document.querySelectorAll('button[data-submitting="true"]').forEach((btn) => {
+      btn.disabled = false;
+      btn.removeAttribute('data-submitting');
+      if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+    });
+  }
+
+  window.addEventListener('pageshow', resetNavProgress);
+
+  const prefetchedUrls = new Set();
+  function prefetchUrl(href) {
+    if (!href || prefetchedUrls.has(href)) return;
+    try {
+      const target = new URL(href, window.location.origin);
+      if (target.origin !== window.location.origin) return;
+      if (target.pathname === window.location.pathname && target.search === window.location.search) return;
+      if (/\/(logout|export|delete|download|imports)/i.test(target.pathname)) return;
+      prefetchedUrls.add(href);
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = target.href;
+      document.head.appendChild(link);
+    } catch (e) {}
+  }
+
+  document.querySelectorAll('.nav-deck-link, .brand-academic-dock, a.btn-primary-glass, a.btn-secondary-glass').forEach((anchor) => {
+    const href = anchor.getAttribute('href');
+    if (!href || href.startsWith('#') || anchor.hasAttribute('download') || anchor.target === '_blank') return;
+    anchor.addEventListener('mouseenter', () => prefetchUrl(href), { passive: true, once: true });
+    anchor.addEventListener('touchstart', () => prefetchUrl(href), { passive: true, once: true });
+    anchor.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (!/\/(export|download)/i.test(href)) {
+        startNavProgress();
+      }
+    });
+  });
+
+  document.querySelectorAll('form').forEach((form) => {
+    form.addEventListener('submit', () => {
+      startNavProgress();
+      const method = (form.getAttribute('method') || 'GET').toUpperCase();
+      if (method === 'POST') {
+        const submitBtn = form.querySelector('button[type="submit"]:not([data-submitting="true"])');
+        if (submitBtn && !form.hasAttribute('onsubmit')) {
+          submitBtn.dataset.origHtml = submitBtn.innerHTML;
+          submitBtn.setAttribute('data-submitting', 'true');
+          setTimeout(() => { submitBtn.disabled = true; }, 0);
+        }
+      }
+    });
+  });
+
+  // ====================================================================
   // 1. GLOBAL CSRF TOKEN INTERCEPTOR FOR AJAX / FETCH
   // ====================================================================
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
@@ -131,14 +208,13 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }, {
       root: null,
-      threshold: 0.08,
-      rootMargin: '0px 0px -40px 0px'
+      threshold: 0.01,
+      rootMargin: '180px 0px 180px 0px'
     });
 
-    revealElements.forEach((el, index) => {
+    revealElements.forEach((el) => {
       if (!el.classList.contains('no-auto-reveal')) {
         el.classList.add('scroll-reveal-item');
-        el.style.transitionDelay = `${(index % 4) * 60}ms`;
         revealObserver.observe(el);
       }
     });
@@ -181,13 +257,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // 5. ANIME.JS STAGGERED ENTRANCES & METRIC COUNTERS
   // ====================================================================
   if (typeof anime !== 'undefined') {
-    // Staggered cascade entrance on load
+    // Crisp entrance on load
     anime({
       targets: '.animate-stagger',
-      opacity: [0, 1],
-      translateY: [24, 0],
-      duration: 750,
-      delay: anime.stagger(65, { start: 100 }),
+      opacity: [0.35, 1],
+      translateY: [10, 0],
+      duration: 240,
+      delay: anime.stagger(20, { start: 0 }),
       easing: 'easeOutCubic'
     });
 
@@ -200,7 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
       anime({
         targets: counterObj,
         count: targetValue,
-        duration: 1600,
+        duration: 450,
         easing: 'easeOutExpo',
         round: isDecimal ? 10 : 1,
         update: () => {
@@ -215,7 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
       anime({
         targets: bar,
         width: ['0%', targetWidth + '%'],
-        duration: 1200,
+        duration: 400,
         easing: 'easeOutQuart'
       });
     });

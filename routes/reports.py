@@ -7,11 +7,60 @@ top performer leaderboards, and automated pandas-driven CSV exports.
 from io import StringIO
 from flask import Blueprint, render_template, request, make_response, flash, redirect, url_for
 import pandas as pd
-from db import query_db, call_proc
+from db import query_db, query_parallel
 from routes.auth import login_required
 from routes.students import _fetch_student_academic_data
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/reports")
+
+_LOW_ATT_SQL = (
+    "SELECT s.student_id, s.full_name, s.email, c.course_code, c.title AS course_title, "
+    "COUNT(a.attendance_id) AS total_sessions, "
+    "COALESCE(SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END), 0) AS attended_sessions, "
+    "ROUND((COALESCE(SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END), 0) / "
+    "NULLIF(COUNT(a.attendance_id), 0)) * 100, 1) AS attendance_pct "
+    "FROM Enrollment e "
+    "JOIN Student s ON e.student_id = s.student_id "
+    "JOIN Course c ON e.course_code = c.course_code "
+    "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id "
+    "GROUP BY s.student_id, s.full_name, s.email, c.course_code, c.title, e.enrollment_id "
+    "HAVING total_sessions > 0 AND attendance_pct < 75.0 "
+    "ORDER BY attendance_pct ASC"
+)
+_LEADERBOARD_SQL = (
+    "SELECT s.student_id, s.full_name, d.dept_name, s.photo_path, "
+    "COUNT(e.enrollment_id) AS courses_enrolled, "
+    "ROUND(AVG( "
+    "  CASE "
+    "    WHEN m_mid.score IS NOT NULL AND m_fin.score IS NOT NULL THEN (m_mid.score * 0.40) + (m_fin.score * 0.60) "
+    "    WHEN m_mid.score IS NOT NULL THEN m_mid.score "
+    "    WHEN m_fin.score IS NOT NULL THEN m_fin.score "
+    "    ELSE NULL "
+    "  END "
+    "), 2) AS gpa_score "
+    "FROM Student s "
+    "JOIN Department d ON s.dept_id = d.dept_id "
+    "JOIN Enrollment e ON s.student_id = e.student_id "
+    "LEFT JOIN Marks m_mid ON e.enrollment_id = m_mid.enrollment_id AND m_mid.exam_type = 'Midterm' "
+    "LEFT JOIN Marks m_fin ON e.enrollment_id = m_fin.enrollment_id AND m_fin.exam_type = 'Final' "
+    "GROUP BY s.student_id, s.full_name, d.dept_name, s.photo_path "
+    "HAVING gpa_score > 0 "
+    "ORDER BY gpa_score DESC LIMIT 15"
+)
+_DEPT_SUMMARY_SQL = (
+    "SELECT d.dept_id, d.dept_name, d.dept_head, "
+    "COUNT(DISTINCT s.student_id) AS student_count, "
+    "COUNT(DISTINCT c.course_code) AS course_count, "
+    "ROUND(AVG(m.score), 1) AS avg_mark "
+    "FROM Department d "
+    "LEFT JOIN Student s ON d.dept_id = s.dept_id "
+    "LEFT JOIN Course c ON d.dept_id = c.dept_id "
+    "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
+    "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id "
+    "GROUP BY d.dept_id, d.dept_name, d.dept_head "
+    "ORDER BY d.dept_name ASC"
+)
+
 
 @reports_bp.route("/")
 @login_required
@@ -30,61 +79,25 @@ def index():
     course_attendance = []
 
     try:
-        # Lists for filter dropdowns
-        students = query_db("SELECT student_id, full_name FROM Student ORDER BY full_name ASC") or []
-        courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
-
-        # 1. Low Attendance Alert Report (< 75%)
-        low_attendance_list = query_db(
-            "SELECT s.student_id, s.full_name, s.email, c.course_code, c.title AS course_title, "
-            "COUNT(a.attendance_id) AS total_sessions, "
-            "COALESCE(SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END), 0) AS attended_sessions, "
-            "ROUND((COALESCE(SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END), 0) / "
-            "NULLIF(COUNT(a.attendance_id), 0)) * 100, 1) AS attendance_pct "
-            "FROM Enrollment e "
-            "JOIN Student s ON e.student_id = s.student_id "
-            "JOIN Course c ON e.course_code = c.course_code "
-            "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id "
-            "GROUP BY s.student_id, s.full_name, s.email, c.course_code, c.title, e.enrollment_id "
-            "HAVING total_sessions > 0 AND attendance_pct < 75.0 "
-            "ORDER BY attendance_pct ASC"
-        ) or []
-
-        # 2. Top Performers Academic Leaderboard
-        leaderboard = query_db(
-            "SELECT s.student_id, s.full_name, d.dept_name, s.photo_path, "
-            "COUNT(e.enrollment_id) AS courses_enrolled, "
-            "ROUND(AVG( "
-            "  CASE "
-            "    WHEN m_mid.score IS NOT NULL AND m_fin.score IS NOT NULL THEN (m_mid.score * 0.40) + (m_fin.score * 0.60) "
-            "    WHEN m_mid.score IS NOT NULL THEN m_mid.score "
-            "    WHEN m_fin.score IS NOT NULL THEN m_fin.score "
-            "    ELSE NULL "
-            "  END "
-            "), 2) AS gpa_score "
-            "FROM Student s "
-            "JOIN Department d ON s.dept_id = d.dept_id "
-            "JOIN Enrollment e ON s.student_id = e.student_id "
-            "LEFT JOIN Marks m_mid ON e.enrollment_id = m_mid.enrollment_id AND m_mid.exam_type = 'Midterm' "
-            "LEFT JOIN Marks m_fin ON e.enrollment_id = m_fin.enrollment_id AND m_fin.exam_type = 'Final' "
-            "GROUP BY s.student_id, s.full_name, d.dept_name, s.photo_path "
-            "HAVING gpa_score > 0 "
-            "ORDER BY gpa_score DESC LIMIT 15"
-        ) or []
-
-        # 3. Individual Marksheet Data (if selected)
+        tasks = [
+            ("SELECT student_id, full_name FROM Student ORDER BY full_name ASC", None, False),
+            ("SELECT course_code, title FROM Course ORDER BY course_code ASC", None, False),
+            (_LOW_ATT_SQL, None, False),
+            (_LEADERBOARD_SQL, None, False),
+            (_DEPT_SUMMARY_SQL, None, False),
+        ]
+        stu_idx = None
+        course_idx = None
         if selected_student:
-            student_details = query_db(
+            stu_idx = len(tasks)
+            tasks.append((
                 "SELECT s.*, d.dept_name FROM Student s JOIN Department d ON s.dept_id = d.dept_id WHERE s.student_id = %s",
                 (selected_student,),
-                one=True
-            )
-            if student_details:
-                _, marksheet_records, _, _, _ = _fetch_student_academic_data(selected_student)
-
-        # 4. Course Attendance Roster
+                True,
+            ))
         if selected_course:
-            course_attendance = query_db(
+            course_idx = len(tasks)
+            tasks.append((
                 "SELECT s.student_id, s.full_name, s.email, "
                 "COUNT(a.attendance_id) AS total_classes, "
                 "COALESCE(SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END), 0) AS attended_classes, "
@@ -96,23 +109,23 @@ def index():
                 "WHERE e.course_code = %s "
                 "GROUP BY s.student_id, s.full_name, s.email, e.enrollment_id "
                 "ORDER BY s.student_id ASC",
-                (selected_course,)
-            ) or []
+                (selected_course,),
+                False,
+            ))
 
-        # 5. Department Summary
-        departments_summary = query_db(
-            "SELECT d.dept_id, d.dept_name, d.dept_head, "
-            "COUNT(DISTINCT s.student_id) AS student_count, "
-            "COUNT(DISTINCT c.course_code) AS course_count, "
-            "ROUND(AVG(m.score), 1) AS avg_mark "
-            "FROM Department d "
-            "LEFT JOIN Student s ON d.dept_id = s.dept_id "
-            "LEFT JOIN Course c ON d.dept_id = c.dept_id "
-            "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
-            "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id "
-            "GROUP BY d.dept_id, d.dept_name, d.dept_head "
-            "ORDER BY d.dept_name ASC"
-        ) or []
+        results = query_parallel(tasks)
+        students = results[0] or []
+        courses = results[1] or []
+        low_attendance_list = results[2] or []
+        leaderboard = results[3] or []
+        departments_summary = results[4] or []
+
+        if stu_idx is not None:
+            student_details = results[stu_idx]
+            if student_details:
+                _, marksheet_records, _, _, _ = _fetch_student_academic_data(selected_student)
+        if course_idx is not None:
+            course_attendance = results[course_idx] or []
     except Exception as e:
         flash(f"Error loading analytics reports: {e}", "danger")
         departments_summary = []

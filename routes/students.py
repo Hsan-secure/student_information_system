@@ -9,7 +9,7 @@ from io import BytesIO
 from PIL import Image, ImageOps
 from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, jsonify
 from werkzeug.utils import secure_filename
-from db import query_db, call_proc
+from db import query_db, call_proc, query_parallel
 from routes.auth import login_required, role_required
 from mysql.connector import Error
 
@@ -229,19 +229,24 @@ def resolve_student_id_card(student):
 def index():
     """Renders the comprehensive Student Directory with Card & Table views."""
     try:
-        students = query_db(
-            "SELECT s.student_id, s.full_name, s.email, s.phone, s.dob, "
-            "s.enrollment_date, s.dept_id, s.photo_path, s.id_card_path, s.id_card_back_path, d.dept_name, "
-            "COUNT(e.enrollment_id) AS enrolled_courses "
-            "FROM Student s "
-            "JOIN Department d ON s.dept_id = d.dept_id "
-            "LEFT JOIN Enrollment e ON s.student_id = e.student_id "
-            "GROUP BY s.student_id, s.full_name, s.email, s.phone, s.dob, "
-            "s.enrollment_date, s.dept_id, s.photo_path, s.id_card_path, s.id_card_back_path, d.dept_name "
-            "ORDER BY s.student_id ASC"
-        ) or []
-
-        departments = query_db("SELECT dept_id, dept_name FROM Department ORDER BY dept_name ASC") or []
+        students, departments = query_parallel([
+            (
+                "SELECT s.student_id, s.full_name, s.email, s.phone, s.dob, "
+                "s.enrollment_date, s.dept_id, s.photo_path, s.id_card_path, s.id_card_back_path, d.dept_name, "
+                "COUNT(e.enrollment_id) AS enrolled_courses "
+                "FROM Student s "
+                "JOIN Department d ON s.dept_id = d.dept_id "
+                "LEFT JOIN Enrollment e ON s.student_id = e.student_id "
+                "GROUP BY s.student_id, s.full_name, s.email, s.phone, s.dob, "
+                "s.enrollment_date, s.dept_id, s.photo_path, s.id_card_path, s.id_card_back_path, d.dept_name "
+                "ORDER BY s.student_id ASC",
+                None,
+                False,
+            ),
+            ("SELECT dept_id, dept_name FROM Department ORDER BY dept_name ASC", None, False),
+        ])
+        students = students or []
+        departments = departments or []
     except Exception as e:
         flash(f"Error loading student directory: {e}", "danger")
         students = []
@@ -422,28 +427,9 @@ def delete(student_id):
 
     return redirect(url_for("students.index"))
 
-def _fetch_student_academic_data(student_id):
-    """
-    Fetches student attendance stats and marksheet in a single collation-safe,
-    batched SQL round-trip for instant cloud performance.
-    """
-    rows = query_db(
-        "SELECT e.enrollment_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
-        "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
-        "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
-        " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
-        "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
-        " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
-        " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
-        "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
-        "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
-        "FROM Enrollment e "
-        "JOIN Course c ON e.course_code = c.course_code "
-        "WHERE e.student_id = %s "
-        "ORDER BY c.course_code ASC",
-        (student_id,)
-    ) or []
-
+def _compute_academic_summary(rows):
+    """Transforms raw enrollment/attendance/marks SQL rows into summary metrics."""
+    rows = rows or []
     attendance_stats = []
     for r in rows:
         rec_s = int(r.get("rec_sessions") or 0)
@@ -471,6 +457,30 @@ def _fetch_student_academic_data(student_id):
     return attendance_stats, marksheet, overall_attendance, overall_avg_mark, total_credits
 
 
+def _fetch_student_academic_data(student_id):
+    """
+    Fetches student attendance stats and marksheet in a single collation-safe,
+    batched SQL round-trip for instant cloud performance.
+    """
+    rows = query_db(
+        "SELECT e.enrollment_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
+        "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
+        "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+        " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
+        "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
+        " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
+        " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
+        "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
+        "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
+        "FROM Enrollment e "
+        "JOIN Course c ON e.course_code = c.course_code "
+        "WHERE e.student_id = %s "
+        "ORDER BY c.course_code ASC",
+        (student_id,)
+    ) or []
+    return _compute_academic_summary(rows)
+
+
 @students_bp.route("/profile/<student_id>")
 @login_required
 def profile(student_id):
@@ -478,21 +488,40 @@ def profile(student_id):
     Renders the Comprehensive 3D Student Profile & Printable ID Card.
     """
     try:
-        student = query_db(
-            "SELECT s.*, d.dept_name, d.dept_head "
-            "FROM Student s "
-            "JOIN Department d ON s.dept_id = d.dept_id "
-            "WHERE s.student_id = %s",
-            (student_id,),
-            one=True
-        )
+        student, rows = query_parallel([
+            (
+                "SELECT s.*, d.dept_name, d.dept_head "
+                "FROM Student s "
+                "JOIN Department d ON s.dept_id = d.dept_id "
+                "WHERE s.student_id = %s",
+                (student_id,),
+                True,
+            ),
+            (
+                "SELECT e.enrollment_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
+                "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
+                "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+                " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
+                "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
+                " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
+                " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
+                "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
+                "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
+                "FROM Enrollment e "
+                "JOIN Course c ON e.course_code = c.course_code "
+                "WHERE e.student_id = %s "
+                "ORDER BY c.course_code ASC",
+                (student_id,),
+                False,
+            ),
+        ])
 
         if not student:
             flash(f"Student '{student_id}' not found in database.", "warning")
             return redirect(url_for("students.index"))
 
         id_card_front, id_card_back = resolve_student_id_card(student)
-        attendance_stats, marksheet, overall_attendance, overall_avg_mark, _ = _fetch_student_academic_data(student["student_id"])
+        attendance_stats, marksheet, overall_attendance, overall_avg_mark, _ = _compute_academic_summary(rows)
 
     except Exception as e:
         flash(f"Error compiling student academic profile: {e}", "danger")
@@ -510,6 +539,14 @@ def profile(student_id):
     )
 
 
+_PORTAL_DIR_SQL = (
+    "SELECT s.*, d.dept_name, d.dept_head "
+    "FROM Student s "
+    "JOIN Department d ON s.dept_id = d.dept_id "
+    "ORDER BY s.full_name ASC, s.student_id ASC"
+)
+
+
 @students_bp.route("/api/portal-suggest")
 def portal_suggest():
     """Public read-only autocomplete endpoint allowing lookup by Student Name or PIN."""
@@ -517,14 +554,15 @@ def portal_suggest():
     if len(q) < 2:
         return jsonify([])
     try:
-        rows = query_db(
-            "SELECT s.student_id, s.full_name, d.dept_name "
-            "FROM Student s JOIN Department d ON s.dept_id = d.dept_id "
-            "WHERE LOWER(s.full_name) LIKE %s OR UPPER(s.student_id) LIKE %s "
-            "ORDER BY s.full_name ASC LIMIT 8",
-            (f"%{q.lower()}%", f"%{q.upper()}%")
-        ) or []
-        return jsonify(rows)
+        all_students = query_db(_PORTAL_DIR_SQL) or []
+        q_low = q.lower()
+        q_up = q.upper()
+        matches = [
+            {"student_id": s["student_id"], "full_name": s["full_name"], "dept_name": s["dept_name"]}
+            for s in all_students
+            if q_low in (s.get("full_name") or "").lower() or q_up in (s.get("student_id") or "").upper()
+        ][:8]
+        return jsonify(matches)
     except Exception:
         return jsonify([])
 
@@ -558,25 +596,22 @@ def portal():
     if search_query:
         search_performed = True
         try:
-            base_select = (
-                "SELECT s.*, d.dept_name, d.dept_head "
-                "FROM Student s "
-                "JOIN Department d ON s.dept_id = d.dept_id "
-            )
+            all_students = query_db(_PORTAL_DIR_SQL) or []
+            q_up = search_query.upper()
+            q_low = search_query.lower()
 
             # 1. Exact PIN / Student ID match
-            student = query_db(
-                base_select + "WHERE UPPER(s.student_id) = %s",
-                (search_query.upper(),),
-                one=True
+            student = next(
+                (s for s in all_students if (s.get("student_id") or "").upper() == q_up),
+                None,
             )
 
             # 2. Case-insensitive Exact Full Name match
             if not student:
-                exact_name_matches = query_db(
-                    base_select + "WHERE LOWER(TRIM(s.full_name)) = %s ORDER BY s.student_id ASC",
-                    (search_query.lower(),)
-                ) or []
+                exact_name_matches = sorted(
+                    (s for s in all_students if (s.get("full_name") or "").strip().lower() == q_low),
+                    key=lambda s: s["student_id"],
+                )
                 if len(exact_name_matches) == 1:
                     student = exact_name_matches[0]
                 elif len(exact_name_matches) > 1:
@@ -584,10 +619,10 @@ def portal():
 
             # 3. Partial Name or PIN match
             if not student and not matching_students:
-                partial_matches = query_db(
-                    base_select + "WHERE LOWER(s.full_name) LIKE %s OR UPPER(s.student_id) LIKE %s ORDER BY s.full_name ASC, s.student_id ASC",
-                    (f"%{search_query.lower()}%", f"%{search_query.upper()}%")
-                ) or []
+                partial_matches = [
+                    s for s in all_students
+                    if q_low in (s.get("full_name") or "").lower() or q_up in (s.get("student_id") or "").upper()
+                ]
                 if len(partial_matches) == 1:
                     student = partial_matches[0]
                 elif len(partial_matches) > 1:

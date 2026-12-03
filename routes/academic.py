@@ -6,7 +6,7 @@ bulk upsert, and examination marks management with database trigger validations.
 
 from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session
-from db import query_db, call_proc
+from db import query_db, call_proc, query_parallel, execute_batch
 from routes.auth import login_required, role_required
 from mysql.connector import Error
 
@@ -21,17 +21,23 @@ academic_bp = Blueprint("academic", __name__, url_prefix="/academic")
 def enrollment():
     """Renders the course enrollment roster with semester filters."""
     try:
-        enrollments = query_db(
-            "SELECT e.enrollment_id, e.student_id, s.full_name, s.photo_path, "
-            "e.course_code, c.title AS course_title, c.credits, e.semester, e.enrolled_at "
-            "FROM Enrollment e "
-            "JOIN Student s ON e.student_id = s.student_id "
-            "JOIN Course c ON e.course_code = c.course_code "
-            "ORDER BY e.enrolled_at DESC"
-        ) or []
-
-        students = query_db("SELECT student_id, full_name FROM Student ORDER BY full_name ASC") or []
-        courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
+        enrollments, students, courses = query_parallel([
+            (
+                "SELECT e.enrollment_id, e.student_id, s.full_name, s.photo_path, "
+                "e.course_code, c.title AS course_title, c.credits, e.semester, e.enrolled_at "
+                "FROM Enrollment e "
+                "JOIN Student s ON e.student_id = s.student_id "
+                "JOIN Course c ON e.course_code = c.course_code "
+                "ORDER BY e.enrolled_at DESC",
+                None,
+                False,
+            ),
+            ("SELECT student_id, full_name FROM Student ORDER BY full_name ASC", None, False),
+            ("SELECT course_code, title FROM Course ORDER BY course_code ASC", None, False),
+        ])
+        enrollments = enrollments or []
+        students = students or []
+        courses = courses or []
     except Exception as e:
         flash(f"Error fetching enrollments: {e}", "danger")
         enrollments, students, courses = [], [], []
@@ -114,20 +120,25 @@ def attendance():
     courses = []
     roster = []
     try:
-        courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
-
         if selected_course:
-            # Fetch enrolled students along with their attendance status on the chosen date
-            roster = query_db(
-                "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
-                "COALESCE(a.status, 'Present') AS current_status, a.attendance_id "
-                "FROM Enrollment e "
-                "JOIN Student s ON e.student_id = s.student_id "
-                "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id AND a.att_date = %s "
-                "WHERE e.course_code = %s "
-                "ORDER BY s.student_id ASC",
-                (selected_date, selected_course)
-            ) or []
+            courses, roster = query_parallel([
+                ("SELECT course_code, title FROM Course ORDER BY course_code ASC", None, False),
+                (
+                    "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
+                    "COALESCE(a.status, 'Present') AS current_status, a.attendance_id "
+                    "FROM Enrollment e "
+                    "JOIN Student s ON e.student_id = s.student_id "
+                    "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id AND a.att_date = %s "
+                    "WHERE e.course_code = %s "
+                    "ORDER BY s.student_id ASC",
+                    (selected_date, selected_course),
+                    False,
+                ),
+            ])
+            courses = courses or []
+            roster = roster or []
+        else:
+            courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
     except Exception as e:
         flash(f"Error loading attendance console: {e}", "danger")
 
@@ -142,7 +153,7 @@ def attendance():
 @academic_bp.route("/attendance/save", methods=["POST"])
 @login_required
 def save_attendance():
-    """Saves bulk attendance records using atomic UPSERT (INSERT ... ON DUPLICATE KEY UPDATE)."""
+    """Saves bulk attendance records in a single atomic batch UPSERT transaction."""
     course_code = request.form.get("course_code", "").strip()
     att_date = request.form.get("att_date", "").strip()
 
@@ -156,21 +167,18 @@ def save_attendance():
         flash("No enrolled students found for the selected course.", "warning")
         return redirect(url_for("academic.attendance", course_code=course_code, att_date=att_date))
 
-    saved_count = 0
     try:
-        for eid in enrollment_ids:
-            # Checkbox / switch logic: if checked -> Present, else -> Absent
-            status = request.form.get(f"status_{eid}", "Absent")
-            query_db(
-                "INSERT INTO Attendance (enrollment_id, att_date, status) "
-                "VALUES (%s, %s, %s) "
-                "ON DUPLICATE KEY UPDATE status = VALUES(status)",
-                (int(eid), att_date, status),
-                commit=True
-            )
-            saved_count += 1
-
-        flash(f"Successfully recorded attendance for {saved_count} student(s) on {att_date}.", "success")
+        batch_rows = [
+            (int(eid), att_date, "Present" if request.form.get(f"status_{eid}") == "Present" else "Absent")
+            for eid in enrollment_ids
+        ]
+        execute_batch(
+            "INSERT INTO Attendance (enrollment_id, att_date, status) "
+            "VALUES (%s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE status = VALUES(status)",
+            batch_rows
+        )
+        flash(f"Successfully recorded attendance for {len(batch_rows)} student(s) on {att_date}.", "success")
     except Error as e:
         flash(f"Error saving attendance: {e.msg}", "danger")
 
@@ -194,19 +202,25 @@ def marks():
     courses = []
     roster = []
     try:
-        courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
-
         if selected_course and selected_exam:
-            roster = query_db(
-                "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
-                "m.mark_id, m.score "
-                "FROM Enrollment e "
-                "JOIN Student s ON e.student_id = s.student_id "
-                "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id AND m.exam_type = %s "
-                "WHERE e.course_code = %s "
-                "ORDER BY s.student_id ASC",
-                (selected_exam, selected_course)
-            ) or []
+            courses, roster = query_parallel([
+                ("SELECT course_code, title FROM Course ORDER BY course_code ASC", None, False),
+                (
+                    "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
+                    "m.mark_id, m.score "
+                    "FROM Enrollment e "
+                    "JOIN Student s ON e.student_id = s.student_id "
+                    "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id AND m.exam_type = %s "
+                    "WHERE e.course_code = %s "
+                    "ORDER BY s.student_id ASC",
+                    (selected_exam, selected_course),
+                    False,
+                ),
+            ])
+            courses = courses or []
+            roster = roster or []
+        else:
+            courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
     except Exception as e:
         flash(f"Error loading marks console: {e}", "danger")
 
@@ -222,8 +236,8 @@ def marks():
 @login_required
 def save_marks():
     """
-    Saves examination scores with real-time database trigger verification.
-    Captures `trg_validate_marks_score_insert` / `update` exceptions.
+    Saves examination scores in a single atomic batch UPSERT transaction
+    with real-time database trigger verification.
     """
     course_code = request.form.get("course_code", "").strip()
     exam_type = request.form.get("exam_type", "Midterm").strip()
@@ -237,24 +251,23 @@ def save_marks():
         flash("No student records available to update.", "warning")
         return redirect(url_for("academic.marks", course_code=course_code, exam_type=exam_type))
 
-    updated_count = 0
     try:
+        batch_rows = []
         for eid in enrollment_ids:
             score_val = request.form.get(f"score_{eid}", "").strip()
             if score_val == "":
                 continue
+            batch_rows.append((int(eid), exam_type, float(score_val)))
 
-            score = float(score_val)
-            query_db(
+        if batch_rows:
+            execute_batch(
                 "INSERT INTO Marks (enrollment_id, exam_type, score) "
                 "VALUES (%s, %s, %s) "
                 "ON DUPLICATE KEY UPDATE score = VALUES(score)",
-                (int(eid), exam_type, score),
-                commit=True
+                batch_rows
             )
-            updated_count += 1
 
-        flash(f"Successfully recorded {exam_type} scores for {updated_count} student(s).", "success")
+        flash(f"Successfully recorded {exam_type} scores for {len(batch_rows)} student(s).", "success")
     except ValueError:
         flash("Scores must be valid numbers between 0.00 and 100.00.", "danger")
     except Error as e:

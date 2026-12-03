@@ -11,7 +11,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from werkzeug.security import generate_password_hash, check_password_hash
 import pandas as pd
 from mysql.connector import Error
-from db import query_db
+from db import query_db, query_parallel
 from routes.auth import login_required, role_required
 from routes.students import compute_letter_grade, resolve_student_id_card
 
@@ -37,8 +37,8 @@ def _safe_int(val, default=0):
 
 
 def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
-    """Collects unified institutional telemetry across departments, faculty, courses, students, and audit logs."""
-    departments = query_db(
+    """Collects unified institutional telemetry across departments, faculty, courses, students, and audit logs in parallel."""
+    dept_sql = (
         "SELECT d.dept_id, d.dept_name, d.dept_head, "
         "COUNT(DISTINCT s.student_id) AS student_count, "
         "COUNT(DISTINCT c.course_code) AS course_count, "
@@ -53,39 +53,11 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id "
         "GROUP BY d.dept_id, d.dept_name, d.dept_head "
         "ORDER BY d.dept_name ASC"
-    ) or []
-
-    for d in departments:
-        att = _safe_float(d.get("avg_attendance_pct"))
-        stu_cnt = _safe_int(d.get("student_count"))
-        if stu_cnt == 0:
-            d["health_status"] = "Inactive"
-            d["health_color"] = "secondary"
-        elif att >= 75.0:
-            d["health_status"] = "Optimal"
-            d["health_color"] = "success"
-        elif att >= 60.0:
-            d["health_status"] = "Watch"
-            d["health_color"] = "warning"
-        else:
-            d["health_status"] = "Critical"
-            d["health_color"] = "danger"
-
-    # Staff & Faculty Governance Roster
-    staff_users = query_db(
+    )
+    staff_sql = (
         "SELECT user_id, username, role, created_at FROM Users ORDER BY "
         "FIELD(role, 'HOD', 'Admin', 'Faculty'), username ASC"
-    ) or []
-
-    dept_heads_map = {
-        (d.get("dept_head") or "").strip().lower(): d["dept_name"]
-        for d in departments if d.get("dept_head")
-    }
-    for u in staff_users:
-        uname_key = (u.get("username") or "").strip().lower()
-        u["assigned_dept"] = dept_heads_map.get(uname_key, "All Departments" if u["role"] in ("HOD", "Admin") else "General Faculty")
-
-    # Course Oversight Matrix
+    )
     courses_sql = (
         "SELECT c.course_code, c.title, c.credits, c.dept_id, d.dept_name, d.dept_head, "
         "COUNT(DISTINCT e.enrollment_id) AS enrolled_count, "
@@ -104,17 +76,7 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         courses_sql += "WHERE c.dept_id = %s "
         course_params.append(int(dept_filter))
     courses_sql += "GROUP BY c.course_code, c.title, c.credits, c.dept_id, d.dept_name, d.dept_head ORDER BY c.course_code ASC"
-    courses = query_db(courses_sql, tuple(course_params) if course_params else None) or []
 
-    # Course distinct sessions map so attendance velocity stays accurate against conducted dates
-    course_session_rows = query_db(
-        "SELECT e.course_code, COUNT(DISTINCT a.att_date) AS total_sessions "
-        "FROM Attendance a JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
-        "GROUP BY e.course_code"
-    ) or []
-    course_sessions_map = {r["course_code"]: _safe_int(r["total_sessions"]) for r in course_session_rows}
-
-    # Comprehensive All-Student Surveillance Roster
     stu_sql = (
         "SELECT s.student_id, s.full_name, s.email, s.phone, s.photo_path, "
         "s.id_card_path, s.id_card_back_path, s.dept_id, d.dept_name "
@@ -125,9 +87,8 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         stu_sql += "WHERE s.dept_id = %s "
         stu_params.append(int(dept_filter))
     stu_sql += "ORDER BY s.student_id ASC"
-    raw_students = query_db(stu_sql, tuple(stu_params) if stu_params else None) or []
 
-    enrollments_all = query_db(
+    enrollments_sql = (
         "SELECT e.enrollment_id, e.student_id, e.course_code, "
         "(SELECT COUNT(*) FROM Attendance a WHERE a.enrollment_id = e.enrollment_id) AS rec_sessions, "
         "(SELECT COALESCE(SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END), 0) "
@@ -135,7 +96,66 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         "(SELECT m.score FROM Marks m WHERE m.enrollment_id = e.enrollment_id AND m.exam_type = 'Midterm' LIMIT 1) AS mid_score, "
         "(SELECT m.score FROM Marks m WHERE m.enrollment_id = e.enrollment_id AND m.exam_type = 'Final' LIMIT 1) AS fin_score "
         "FROM Enrollment e"
-    ) or []
+    )
+    audit_sql = (
+        "SELECT log_id, action, table_name, record_id, details, performed_at "
+        "FROM Audit_Log ORDER BY performed_at DESC LIMIT 20"
+    )
+
+    tasks = [
+        (dept_sql, None, False),
+        (staff_sql, None, False),
+        (courses_sql, tuple(course_params) if course_params else None, False),
+        (stu_sql, tuple(stu_params) if stu_params else None, False),
+        (enrollments_sql, None, False),
+        (audit_sql, None, False),
+    ]
+    if dept_filter:
+        tasks.append((
+            "SELECT e.course_code, COUNT(DISTINCT a.att_date) AS total_sessions "
+            "FROM Attendance a JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
+            "GROUP BY e.course_code",
+            None,
+            False,
+        ))
+
+    res = query_parallel(tasks)
+    departments = res[0] or []
+    staff_users = res[1] or []
+    courses = res[2] or []
+    raw_students = res[3] or []
+    enrollments_all = res[4] or []
+    audit_logs = res[5] or []
+
+    if dept_filter:
+        course_session_rows = res[6] or []
+        course_sessions_map = {r["course_code"]: _safe_int(r["total_sessions"]) for r in course_session_rows}
+    else:
+        course_sessions_map = {c["course_code"]: _safe_int(c.get("sessions_conducted")) for c in courses}
+
+    for d in departments:
+        att = _safe_float(d.get("avg_attendance_pct"))
+        stu_cnt = _safe_int(d.get("student_count"))
+        if stu_cnt == 0:
+            d["health_status"] = "Inactive"
+            d["health_color"] = "secondary"
+        elif att >= 75.0:
+            d["health_status"] = "Optimal"
+            d["health_color"] = "success"
+        elif att >= 60.0:
+            d["health_status"] = "Watch"
+            d["health_color"] = "warning"
+        else:
+            d["health_status"] = "Critical"
+            d["health_color"] = "danger"
+
+    dept_heads_map = {
+        (d.get("dept_head") or "").strip().lower(): d["dept_name"]
+        for d in departments if d.get("dept_head")
+    }
+    for u in staff_users:
+        uname_key = (u.get("username") or "").strip().lower()
+        u["assigned_dept"] = dept_heads_map.get(uname_key, "All Departments" if u["role"] in ("HOD", "Admin") else "General Faculty")
 
     enr_by_student = {}
     for enr in enrollments_all:
@@ -229,11 +249,6 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
             continue
 
         students_roster.append(entry)
-
-    audit_logs = query_db(
-        "SELECT log_id, action, table_name, record_id, details, performed_at "
-        "FROM Audit_Log ORDER BY performed_at DESC LIMIT 20"
-    ) or []
 
     kpis = {
         "total_departments": len(departments),

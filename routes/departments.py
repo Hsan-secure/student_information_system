@@ -103,11 +103,28 @@ def delete(dept_id):
 @departments_bp.route("/api/summary/<int:dept_id>")
 @login_required
 def api_summary(dept_id):
-    """Invokes stored procedure `department_summary` to return deep metrics."""
+    """Returns deep institutional metrics for a department using cached SQL aggregation."""
     try:
-        summary_rows = call_proc("department_summary", [dept_id])
-        if summary_rows:
-            return jsonify({"success": True, "data": summary_rows[0]})
+        row = query_db(
+            "SELECT d.dept_id, d.dept_name, d.dept_head, "
+            "COUNT(DISTINCT s.student_id) AS total_students, "
+            "COUNT(DISTINCT c.course_code) AS total_courses, "
+            "COALESCE(ROUND(AVG(m.score), 2), 0.00) AS avg_marks, "
+            "COALESCE(ROUND((SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END) / "
+            "NULLIF(COUNT(a.attendance_id), 0)) * 100, 2), 0.00) AS avg_attendance_pct "
+            "FROM Department d "
+            "LEFT JOIN Student s ON d.dept_id = s.dept_id "
+            "LEFT JOIN Course c ON d.dept_id = c.dept_id "
+            "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
+            "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id "
+            "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id "
+            "WHERE d.dept_id = %s "
+            "GROUP BY d.dept_id, d.dept_name, d.dept_head",
+            (dept_id,),
+            one=True
+        )
+        if row:
+            return jsonify({"success": True, "data": row})
         return jsonify({"success": False, "message": "No data found for this department."}), 404
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500

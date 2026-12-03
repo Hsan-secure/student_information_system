@@ -9,7 +9,7 @@ from io import StringIO
 from datetime import datetime, date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, make_response, session, jsonify
 import pandas as pd
-from db import query_db, call_proc
+from db import query_db, call_proc, query_parallel
 from routes.auth import login_required, role_required
 
 faculty_bp = Blueprint("faculty", __name__, url_prefix="/faculty")
@@ -284,31 +284,34 @@ def get_demo_students(course_code):
         ]
 
 def _fetch_course_roster_telemetry(course_code):
-    """Fetches complete student roster, attendance velocity, and marks for a course in 2 batched queries."""
-    raw_rows = query_db(
-        "SELECT e.enrollment_id, e.semester, e.enrolled_at, "
-        "s.student_id, s.full_name, s.email, s.phone, s.photo_path, d.dept_name, "
-        "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS student_recorded_sessions, "
-        "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
-        " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_sessions, "
-        "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS mid_score, "
-        "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS fin_score "
-        "FROM Enrollment e "
-        "JOIN Student s ON e.student_id = s.student_id "
-        "JOIN Department d ON s.dept_id = d.dept_id "
-        "WHERE e.course_code = %s "
-        "ORDER BY s.student_id ASC",
-        (course_code,)
-    ) or []
-
-    course_sessions_row = query_db(
-        "SELECT COUNT(DISTINCT a.att_date) AS total_course_sessions "
-        "FROM Attendance a "
-        "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
-        "WHERE e.course_code = %s",
-        (course_code,),
-        one=True
-    )
+    """Fetches complete student roster, attendance velocity, and marks for a course in 1 parallel round-trip."""
+    raw_rows, course_sessions_row = query_parallel([
+        (
+            "SELECT e.enrollment_id, e.semester, e.enrolled_at, "
+            "s.student_id, s.full_name, s.email, s.phone, s.photo_path, d.dept_name, "
+            "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS student_recorded_sessions, "
+            "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+            " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_sessions, "
+            "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS mid_score, "
+            "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS fin_score "
+            "FROM Enrollment e "
+            "JOIN Student s ON e.student_id = s.student_id "
+            "JOIN Department d ON s.dept_id = d.dept_id "
+            "WHERE e.course_code = %s "
+            "ORDER BY s.student_id ASC",
+            (course_code,),
+            False,
+        ),
+        (
+            "SELECT COUNT(DISTINCT a.att_date) AS total_course_sessions "
+            "FROM Attendance a "
+            "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
+            "WHERE e.course_code = %s",
+            (course_code,),
+            True,
+        ),
+    ])
+    raw_rows = raw_rows or []
     course_total_sessions = to_int(course_sessions_row.get("total_course_sessions") if course_sessions_row else 0)
 
     students = []
@@ -532,17 +535,29 @@ def api_student_attendance_log(student_id, course_code):
     for a specific student within a course for staff coordinator review.
     """
     try:
-        # 1. Fetch student & enrollment info
-        student_info = query_db(
-            "SELECT s.student_id, s.full_name, s.email, s.photo_path, e.enrollment_id, e.semester, "
-            "c.course_code, c.title AS course_title "
-            "FROM Enrollment e "
-            "JOIN Student s ON e.student_id = s.student_id "
-            "JOIN Course c ON e.course_code = c.course_code "
-            "WHERE s.student_id = %s AND e.course_code = %s",
-            (student_id, course_code),
-            one=True
-        )
+        # 1. Fetch student & enrollment info alongside distinct session dates in parallel
+        student_info, course_dates = query_parallel([
+            (
+                "SELECT s.student_id, s.full_name, s.email, s.photo_path, e.enrollment_id, e.semester, "
+                "c.course_code, c.title AS course_title "
+                "FROM Enrollment e "
+                "JOIN Student s ON e.student_id = s.student_id "
+                "JOIN Course c ON e.course_code = c.course_code "
+                "WHERE s.student_id = %s AND e.course_code = %s",
+                (student_id, course_code),
+                True,
+            ),
+            (
+                "SELECT DISTINCT a.att_date "
+                "FROM Attendance a "
+                "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
+                "WHERE e.course_code = %s "
+                "ORDER BY a.att_date DESC",
+                (course_code,),
+                False,
+            ),
+        ])
+        course_dates = course_dates or []
 
         if not student_info:
             # Fallback demo payload if not found or DB offline
@@ -561,17 +576,7 @@ def api_student_attendance_log(student_id, course_code):
 
         eid = student_info["enrollment_id"]
 
-        # 2. Query all distinct session dates held for this course
-        course_dates = query_db(
-            "SELECT DISTINCT a.att_date "
-            "FROM Attendance a "
-            "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
-            "WHERE e.course_code = %s "
-            "ORDER BY a.att_date DESC",
-            (course_code,)
-        ) or []
-
-        # 3. Query individual student's attendance records
+        # 2. Query individual student's attendance records
         student_records = query_db(
             "SELECT attendance_id, att_date, status, created_at "
             "FROM Attendance WHERE enrollment_id = %s "

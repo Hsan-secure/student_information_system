@@ -7,6 +7,7 @@ import os
 import time
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse, unquote
 from contextlib import contextmanager
 from dotenv import load_dotenv
@@ -44,7 +45,7 @@ def _resolve_db_config():
 
     cfg = {
         "pool_name": "sis_pool",
-        "pool_size": int(os.getenv("DB_POOL_SIZE", 3)),
+        "pool_size": int(os.getenv("DB_POOL_SIZE", 5)),
         "pool_reset_session": False,
         "host": host,
         "port": port,
@@ -70,11 +71,13 @@ logger = logging.getLogger(__name__)
 # Connection pool singleton & write-invalidated read cache
 _pool = None
 _collation_checked = False
+_warmup_started = False
 _pool_lock = threading.Lock()
 _cache_lock = threading.Lock()
 _query_cache = {}
-_CACHE_TTL_SECONDS = 60.0
-_CACHE_MAX_ITEMS = 256
+_CACHE_TTL_SECONDS = 900.0
+_CACHE_MAX_ITEMS = 512
+_TRANSIENT_CONN_ERRNOS = (2006, 2013, 2055)
 
 
 def invalidate_db_cache():
@@ -251,9 +254,17 @@ def get_db_connection():
     conn = None
     try:
         pool = get_pool()
-        conn = pool.get_connection()
+        for attempt in range(12):
+            try:
+                conn = pool.get_connection()
+                break
+            except Error as pool_err:
+                if "pool exhausted" in str(pool_err).lower() and attempt < 11:
+                    time.sleep(0.05)
+                    continue
+                raise
         if not conn.is_connected():
-            conn.reconnect(attempts=2, delay=1)
+            conn.reconnect(attempts=2, delay=0)
         yield conn
     except Error as err:
         if conn:
@@ -277,7 +288,8 @@ def _clone_cache_val(val, one):
 
 def query_db(query, params=None, one=False, commit=False):
     """
-    Executes a parameterized SQL query safely with write-invalidated read caching.
+    Executes a parameterized SQL query safely with write-invalidated read caching
+    and automatic single retry on stale/dropped cloud connections.
     """
     norm_params = tuple(params) if params else ()
     cache_key = None
@@ -291,28 +303,136 @@ def query_db(query, params=None, one=False, commit=False):
                 if hit and (now - hit[0]) < _CACHE_TTL_SECONDS:
                     return _clone_cache_val(hit[1], one)
 
-    with get_db_connection() as conn:
-        cursor = conn.cursor(dictionary=True)
-        try:
-            cursor.execute(query, norm_params)
-            if commit:
+    for attempt in range(2):
+        with get_db_connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            try:
+                cursor.execute(query, norm_params)
+                if commit:
+                    conn.commit()
+                    invalidate_db_cache()
+                    return cursor.lastrowid if cursor.lastrowid else cursor.rowcount
+                result = cursor.fetchall()
+                out = (result[0] if result else None) if one else result
+                if cache_key is not None:
+                    with _cache_lock:
+                        if len(_query_cache) >= _CACHE_MAX_ITEMS:
+                            _query_cache.clear()
+                        _query_cache[cache_key] = (time.monotonic(), _clone_cache_val(out, one))
+                return out
+            except Error as err:
+                try:
+                    conn.rollback()
+                except Error:
+                    pass
+                if attempt == 0 and getattr(err, "errno", None) in _TRANSIENT_CONN_ERRNOS:
+                    try:
+                        conn.reconnect(attempts=2, delay=0)
+                        continue
+                    except Error:
+                        pass
+                logger.error(f"Database query error: {err} | Query: {query} | Params: {params}")
+                raise
+            finally:
+                cursor.close()
+
+
+def execute_batch(query, params_list):
+    """
+    Executes a parameterized write query for many rows inside a single transaction
+    using cursor.executemany(), minimizing network round-trips on cloud MySQL.
+    """
+    if not params_list:
+        return 0
+    for attempt in range(2):
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            try:
+                cursor.executemany(query, params_list)
                 conn.commit()
                 invalidate_db_cache()
-                return cursor.lastrowid if cursor.lastrowid else cursor.rowcount
-            result = cursor.fetchall()
-            out = (result[0] if result else None) if one else result
-            if cache_key is not None:
-                with _cache_lock:
-                    if len(_query_cache) >= _CACHE_MAX_ITEMS:
-                        _query_cache.clear()
-                    _query_cache[cache_key] = (time.monotonic(), _clone_cache_val(out, one))
-            return out
-        except Error as err:
-            conn.rollback()
-            logger.error(f"Database query error: {err} | Query: {query} | Params: {params}")
-            raise
-        finally:
-            cursor.close()
+                return cursor.rowcount
+            except Error as err:
+                try:
+                    conn.rollback()
+                except Error:
+                    pass
+                if attempt == 0 and getattr(err, "errno", None) in _TRANSIENT_CONN_ERRNOS:
+                    try:
+                        conn.reconnect(attempts=2, delay=0)
+                        continue
+                    except Error:
+                        pass
+                logger.error(f"Database batch error: {err} | Query: {query}")
+                raise
+            finally:
+                cursor.close()
+
+
+def query_parallel(tasks):
+    """
+    Executes multiple read-only `(query, params, one)` tasks concurrently across pooled
+    connections after resolving cached entries instantaneously in memory.
+    """
+    if not tasks:
+        return []
+    results = [None] * len(tasks)
+    uncached_indices = []
+    now = time.monotonic()
+
+    with _cache_lock:
+        for idx, task in enumerate(tasks):
+            q, p, one = task[0], (tuple(task[1]) if len(task) > 1 and task[1] else ()), (task[2] if len(task) > 2 else False)
+            if q.lstrip().upper().startswith("SELECT"):
+                hit = _query_cache.get((q, p, one))
+                if hit and (now - hit[0]) < _CACHE_TTL_SECONDS:
+                    results[idx] = _clone_cache_val(hit[1], one)
+                    continue
+            uncached_indices.append((idx, q, p, one))
+
+    if not uncached_indices:
+        return results
+
+    if len(uncached_indices) == 1:
+        idx, q, p, one = uncached_indices[0]
+        results[idx] = query_db(q, p, one=one)
+        return results
+
+    workers = min(4, len(uncached_indices))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {
+            executor.submit(query_db, q, p, one=one): idx
+            for idx, q, p, one in uncached_indices
+        }
+        for future, idx in futures.items():
+            results[idx] = future.result()
+
+    return results
+
+
+def warm_startup_cache():
+    """
+    Pre-warms the MySQL connection pool, cloud collation alignment, and common
+    read-only catalog queries in the background at server boot.
+    """
+    global _warmup_started
+    if _warmup_started:
+        return
+    _warmup_started = True
+
+    def _runner():
+        try:
+            get_pool()
+            query_parallel([
+                ("SELECT dept_id, dept_name, dept_head FROM Department ORDER BY dept_name ASC", None, False),
+                ("SELECT course_code, title, credits, dept_id FROM Course ORDER BY course_code ASC", None, False),
+                ("SELECT s.*, d.dept_name, d.dept_head FROM Student s JOIN Department d ON s.dept_id = d.dept_id ORDER BY s.full_name ASC, s.student_id ASC", None, False),
+            ])
+            logger.info("Startup connection pool and catalog cache warmed.")
+        except Exception as exc:
+            logger.warning(f"Background warmup skipped: {exc}")
+
+    threading.Thread(target=_runner, daemon=True, name="db-warmup").start()
 
 def call_proc(proc_name, params=None):
     """

@@ -5,7 +5,7 @@ and dynamic curriculum filtering.
 """
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
-from db import query_db
+from db import query_db, query_parallel
 from routes.auth import login_required, role_required
 from mysql.connector import Error
 
@@ -16,19 +16,22 @@ courses_bp = Blueprint("courses", __name__, url_prefix="/courses")
 def index():
     """Renders the course catalog with department filter tabs."""
     try:
-        courses = query_db(
-            "SELECT c.course_code, c.title, c.credits, c.dept_id, d.dept_name, "
-            "COUNT(e.enrollment_id) AS enrolled_count "
-            "FROM Course c "
-            "JOIN Department d ON c.dept_id = d.dept_id "
-            "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
-            "GROUP BY c.course_code, c.title, c.credits, c.dept_id, d.dept_name "
-            "ORDER BY c.course_code ASC"
-        ) or []
-
-        departments = query_db(
-            "SELECT dept_id, dept_name FROM Department ORDER BY dept_name ASC"
-        ) or []
+        courses, departments = query_parallel([
+            (
+                "SELECT c.course_code, c.title, c.credits, c.dept_id, d.dept_name, "
+                "COUNT(e.enrollment_id) AS enrolled_count "
+                "FROM Course c "
+                "JOIN Department d ON c.dept_id = d.dept_id "
+                "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
+                "GROUP BY c.course_code, c.title, c.credits, c.dept_id, d.dept_name "
+                "ORDER BY c.course_code ASC",
+                None,
+                False,
+            ),
+            ("SELECT dept_id, dept_name FROM Department ORDER BY dept_name ASC", None, False),
+        ])
+        courses = courses or []
+        departments = departments or []
     except Exception as e:
         flash(f"Error loading curriculum: {e}", "danger")
         courses = []

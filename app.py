@@ -32,6 +32,7 @@ def create_app():
     is_prod = os.getenv("FLASK_ENV", "development").lower() == "production"
     app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "sis_dev_secret_key_983274982347293847")
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=8)
+    app.config["WTF_CSRF_TIME_LIMIT"] = 28800  # 8 hours (matches session lifetime for seminars/expos)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if is_prod:
@@ -141,6 +142,10 @@ def create_app():
             "500.html",
             error=f"Security token mismatch or expired ({e.description}). Please refresh and try again."
         ), 400
+
+    if is_prod:
+        from db import warm_startup_cache
+        warm_startup_cache()
 
     return app
 
