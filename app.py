@@ -143,10 +143,6 @@ def create_app():
             error=f"Security token mismatch or expired ({e.description}). Please refresh and try again."
         ), 400
 
-    if is_prod:
-        from db import warm_startup_cache
-        warm_startup_cache()
-
     return app
 
 app = create_app()

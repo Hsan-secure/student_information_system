@@ -45,7 +45,7 @@ def _resolve_db_config():
 
     cfg = {
         "pool_name": "sis_pool",
-        "pool_size": int(os.getenv("DB_POOL_SIZE", 5)),
+        "pool_size": int(os.getenv("DB_POOL_SIZE", 3)),
         "pool_reset_session": False,
         "host": host,
         "port": port,
@@ -398,7 +398,7 @@ def query_parallel(tasks):
         results[idx] = query_db(q, p, one=one)
         return results
 
-    workers = min(4, len(uncached_indices))
+    workers = min(2, len(uncached_indices))
     with ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {
             executor.submit(query_db, q, p, one=one): idx
