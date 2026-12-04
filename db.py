@@ -247,6 +247,14 @@ def _repair_cloud_collation(pool):
             )
             conn.commit()
             logger.info("Course.faculty_user_id migration completed.")
+
+        # Ensure Users.is_registered exists for HOD-authorized faculty registration flow
+        cur.execute("SHOW COLUMNS FROM Users LIKE 'is_registered'")
+        if not cur.fetchone():
+            logger.info("Migrating Users table to add is_registered flag...")
+            cur.execute("ALTER TABLE Users ADD COLUMN is_registered TINYINT(1) NOT NULL DEFAULT 1 AFTER role")
+            conn.commit()
+            logger.info("Users.is_registered migration completed.")
     except Error as err:
         logger.warning(f"Collation auto-check skipped/notice: {err}")
         if conn:

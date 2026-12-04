@@ -55,8 +55,8 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         "ORDER BY d.dept_name ASC"
     )
     staff_sql = (
-        "SELECT user_id, username, role, created_at FROM Users ORDER BY "
-        "FIELD(role, 'HOD', 'Admin', 'Faculty'), username ASC"
+        "SELECT user_id, username, role, COALESCE(is_registered, 1) AS is_registered, created_at "
+        "FROM Users ORDER BY FIELD(role, 'HOD', 'Admin', 'Faculty'), username ASC"
     )
     courses_sql = (
         "SELECT c.course_code, c.title, c.credits, c.dept_id, c.faculty_user_id, "
@@ -357,26 +357,52 @@ def index():
 @login_required
 @role_required(["HOD"])
 def add_staff():
-    """Allows the HOD to provision new Faculty, Admin, or HOD accounts."""
+    """
+    Allows the HOD to authorize/provision new Faculty, Admin, or HOD accounts.
+    For Faculty, HOD can authorize them for self-registration (no initial password needed)
+    and optionally assign a course immediately.
+    """
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
     role = request.form.get("role", "Faculty").strip()
+    course_code = request.form.get("course_code", "").strip().upper()
+    require_self_reg = request.form.get("self_register") == "1"
 
-    if not username or not password:
-        flash("Username and password are required to create a staff account.", "danger")
+    if not username:
+        flash("Username is required to add a staff or faculty member.", "danger")
         return redirect(url_for("hod.index"))
 
     if role not in ("HOD", "Admin", "Faculty"):
         flash("Invalid role specified.", "danger")
         return redirect(url_for("hod.index"))
 
+    is_pending_faculty = (role == "Faculty") and (require_self_reg or not password)
+    if not is_pending_faculty and not password:
+        flash("Password is required for Admin/HOD accounts or direct-password provisioning.", "danger")
+        return redirect(url_for("hod.index"))
+
     try:
-        query_db(
-            "INSERT INTO Users (username, password_hash, role) VALUES (%s, %s, %s)",
-            (username, generate_password_hash(password), role),
+        pw_hash = "!PENDING_FACULTY_REGISTRATION!" if is_pending_faculty else generate_password_hash(password)
+        is_reg_flag = 0 if is_pending_faculty else 1
+        new_uid = query_db(
+            "INSERT INTO Users (username, password_hash, role, is_registered) VALUES (%s, %s, %s, %s)",
+            (username, pw_hash, role, is_reg_flag),
             commit=True
         )
-        flash(f"Staff account '{username}' created with {role} governance privileges.", "success")
+
+        course_msg = ""
+        if role == "Faculty" and course_code and new_uid:
+            query_db(
+                "UPDATE Course SET faculty_user_id = %s WHERE course_code = %s",
+                (new_uid, course_code),
+                commit=True,
+            )
+            course_msg = f" Assigned course {course_code}."
+
+        if is_pending_faculty:
+            flash(f"Faculty '{username}' added & authorized for registration on the main login page.{course_msg}", "success")
+        else:
+            flash(f"Staff account '{username}' created with {role} governance privileges.{course_msg}", "success")
     except Error as e:
         if e.errno == 1062:
             flash(f"Account '{username}' already exists.", "warning")
