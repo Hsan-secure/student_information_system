@@ -69,6 +69,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Gently prefetch top navigation tabs during browser idle time for near-instant tab switching
+  const idleScheduler = window.requestIdleCallback || ((cb) => setTimeout(cb, 500));
+  idleScheduler(() => {
+    const navLinks = Array.from(document.querySelectorAll('.nav-deck-link'));
+    navLinks.slice(0, 8).forEach((anchor, i) => {
+      const href = anchor.getAttribute('href');
+      if (href) {
+        setTimeout(() => prefetchUrl(href), i * 120);
+      }
+    });
+  });
+
   document.querySelectorAll('form').forEach((form) => {
     form.addEventListener('submit', () => {
       startNavProgress();

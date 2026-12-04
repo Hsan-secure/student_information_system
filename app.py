@@ -84,6 +84,15 @@ def create_app():
     app.register_blueprint(faculty_bp)
     app.register_blueprint(hod_bp)
 
+    # Pre-warm DB pool & read cache asynchronously once on first HTTP request in production
+    # (never at module import time, avoiding Python import-lock contention under Gunicorn)
+    @app.before_request
+    def trigger_post_boot_warmup():
+        if is_prod and not app.config.get("TESTING") and not app.config.get("_WARMUP_DONE"):
+            app.config["_WARMUP_DONE"] = True
+            from db import warm_startup_cache
+            warm_startup_cache()
+
     # Public Student Portal direct routing
     @app.route("/portal")
     def portal_root():

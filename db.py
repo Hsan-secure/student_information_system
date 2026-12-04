@@ -45,7 +45,7 @@ def _resolve_db_config():
 
     cfg = {
         "pool_name": "sis_pool",
-        "pool_size": int(os.getenv("DB_POOL_SIZE", 3)),
+        "pool_size": int(os.getenv("DB_POOL_SIZE", 2)),
         "pool_reset_session": False,
         "host": host,
         "port": port,
@@ -75,7 +75,7 @@ _warmup_started = False
 _pool_lock = threading.Lock()
 _cache_lock = threading.Lock()
 _query_cache = {}
-_CACHE_TTL_SECONDS = 900.0
+_CACHE_TTL_SECONDS = 3600.0
 _CACHE_MAX_ITEMS = 512
 _TRANSIENT_CONN_ERRNOS = (2006, 2013, 2055)
 
@@ -412,13 +412,16 @@ def query_parallel(tasks):
 
 def warm_startup_cache():
     """
-    Pre-warms the MySQL connection pool, cloud collation alignment, and common
-    read-only catalog queries in the background at server boot.
+    Pre-warms the MySQL connection pool, cloud collation alignment, and core
+    read-only institutional caches safely after server startup.
     """
     global _warmup_started
     if _warmup_started:
         return
-    _warmup_started = True
+    with _pool_lock:
+        if _warmup_started:
+            return
+        _warmup_started = True
 
     def _runner():
         try:
@@ -426,9 +429,47 @@ def warm_startup_cache():
             query_parallel([
                 ("SELECT dept_id, dept_name, dept_head FROM Department ORDER BY dept_name ASC", None, False),
                 ("SELECT course_code, title, credits, dept_id FROM Course ORDER BY course_code ASC", None, False),
-                ("SELECT s.*, d.dept_name, d.dept_head FROM Student s JOIN Department d ON s.dept_id = d.dept_id ORDER BY s.full_name ASC, s.student_id ASC", None, False),
+                (
+                    "SELECT s.*, d.dept_name, d.dept_head FROM Student s "
+                    "JOIN Department d ON s.dept_id = d.dept_id ORDER BY s.full_name ASC, s.student_id ASC",
+                    None,
+                    False,
+                ),
+                (
+                    "SELECT e.enrollment_id, e.student_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
+                    "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
+                    "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+                    " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
+                    "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
+                    " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
+                    " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
+                    "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
+                    "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
+                    "FROM Enrollment e "
+                    "JOIN Course c ON e.course_code = c.course_code "
+                    "ORDER BY c.course_code ASC",
+                    None,
+                    False,
+                ),
+                (
+                    "SELECT "
+                    "(SELECT COUNT(*) FROM Student) AS total_students, "
+                    "(SELECT COUNT(*) FROM Course) AS total_courses, "
+                    "(SELECT COUNT(*) FROM Department) AS total_depts, "
+                    "COALESCE((SELECT ROUND((SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) / "
+                    "NULLIF(COUNT(*), 0)) * 100, 1) FROM Attendance), 0.0) AS avg_attendance",
+                    None,
+                    True,
+                ),
+                (
+                    "SELECT d.dept_name, COUNT(s.student_id) AS count "
+                    "FROM Department d LEFT JOIN Student s ON d.dept_id = s.dept_id "
+                    "GROUP BY d.dept_id, d.dept_name ORDER BY count DESC",
+                    None,
+                    False,
+                ),
             ])
-            logger.info("Startup connection pool and catalog cache warmed.")
+            logger.info("Background connection pool and institutional cache warmed.")
         except Exception as exc:
             logger.warning(f"Background warmup skipped: {exc}")
 

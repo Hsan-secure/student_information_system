@@ -284,10 +284,10 @@ def get_demo_students(course_code):
         ]
 
 def _fetch_course_roster_telemetry(course_code):
-    """Fetches complete student roster, attendance velocity, and marks for a course in 1 parallel round-trip."""
-    raw_rows, course_sessions_row = query_parallel([
+    """Fetches complete student roster, attendance velocity, and marks from shared cached telemetry."""
+    all_raw_rows, all_session_rows = query_parallel([
         (
-            "SELECT e.enrollment_id, e.semester, e.enrolled_at, "
+            "SELECT e.enrollment_id, e.course_code, e.semester, e.enrolled_at, "
             "s.student_id, s.full_name, s.email, s.phone, s.photo_path, d.dept_name, "
             "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS student_recorded_sessions, "
             "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
@@ -297,22 +297,22 @@ def _fetch_course_roster_telemetry(course_code):
             "FROM Enrollment e "
             "JOIN Student s ON e.student_id = s.student_id "
             "JOIN Department d ON s.dept_id = d.dept_id "
-            "WHERE e.course_code = %s "
             "ORDER BY s.student_id ASC",
-            (course_code,),
+            None,
             False,
         ),
         (
-            "SELECT COUNT(DISTINCT a.att_date) AS total_course_sessions "
+            "SELECT e.course_code, COUNT(DISTINCT a.att_date) AS total_course_sessions "
             "FROM Attendance a "
             "JOIN Enrollment e ON a.enrollment_id = e.enrollment_id "
-            "WHERE e.course_code = %s",
-            (course_code,),
-            True,
+            "GROUP BY e.course_code",
+            None,
+            False,
         ),
     ])
-    raw_rows = raw_rows or []
-    course_total_sessions = to_int(course_sessions_row.get("total_course_sessions") if course_sessions_row else 0)
+    raw_rows = [r for r in (all_raw_rows or []) if r.get("course_code") == course_code]
+    sessions_map = {r["course_code"]: to_int(r.get("total_course_sessions")) for r in (all_session_rows or [])}
+    course_total_sessions = sessions_map.get(course_code, 0)
 
     students = []
     for row in raw_rows:
