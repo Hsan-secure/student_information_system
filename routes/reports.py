@@ -8,7 +8,7 @@ from io import StringIO
 from flask import Blueprint, render_template, request, make_response, flash, redirect, url_for
 import pandas as pd
 from db import query_db, query_parallel
-from routes.auth import login_required
+from routes.auth import login_required, is_privileged_staff, get_authorized_courses, is_course_authorized, get_authorized_student_ids
 from routes.students import _fetch_student_academic_data
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/reports")
@@ -126,6 +126,25 @@ def index():
                 _, marksheet_records, _, _, _ = _fetch_student_academic_data(selected_student)
         if course_idx is not None:
             course_attendance = results[course_idx] or []
+
+        if not is_privileged_staff():
+            allowed_codes = {c["course_code"] for c in get_authorized_courses()}
+            allowed_sids = get_authorized_student_ids() or set()
+            courses = [c for c in courses if c.get("course_code") in allowed_codes]
+            students = [s for s in students if s.get("student_id") in allowed_sids]
+            low_attendance_list = [r for r in low_attendance_list if r.get("course_code") in allowed_codes]
+            leaderboard = [l for l in leaderboard if l.get("student_id") in allowed_sids]
+            if selected_course and selected_course not in allowed_codes:
+                flash(f"Access Denied: Course '{selected_course}' is not assigned to your faculty account.", "danger")
+                course_attendance = []
+                selected_course = ""
+            if selected_student:
+                if selected_student not in allowed_sids:
+                    flash(f"Access Denied: Student '{selected_student}' is not enrolled in your assigned course(s).", "danger")
+                    student_details = None
+                    marksheet_records = []
+                else:
+                    marksheet_records = [m for m in marksheet_records if m.get("course_code") in allowed_codes]
     except Exception as e:
         flash(f"Error loading analytics reports: {e}", "danger")
         departments_summary = []
@@ -218,7 +237,14 @@ def export_csv():
     if not data_records:
         df = pd.DataFrame([{"Message": "No data found for the requested report."}])
     else:
-        df = pd.DataFrame(data_records)
+        if not is_privileged_staff():
+            allowed_codes = {c["course_code"] for c in get_authorized_courses()}
+            allowed_sids = get_authorized_student_ids() or set()
+            if report_type in ("low_attendance", "marksheet"):
+                data_records = [r for r in data_records if r.get("course_code") in allowed_codes]
+            elif report_type == "leaderboard":
+                data_records = [r for r in data_records if r.get("student_id") in allowed_sids]
+        df = pd.DataFrame(data_records) if data_records else pd.DataFrame([{"Message": "No authorized data available."}])
 
     # Convert to CSV string via pandas
     output = StringIO()

@@ -7,7 +7,7 @@ bulk upsert, and examination marks management with database trigger validations.
 from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session
 from db import query_db, call_proc, query_parallel, execute_batch
-from routes.auth import login_required, role_required
+from routes.auth import login_required, role_required, get_authorized_courses, is_course_authorized, is_privileged_staff
 from mysql.connector import Error
 
 academic_bp = Blueprint("academic", __name__, url_prefix="/academic")
@@ -38,6 +38,11 @@ def enrollment():
         enrollments = enrollments or []
         students = students or []
         courses = courses or []
+
+        if not is_privileged_staff():
+            allowed_codes = {c["course_code"] for c in get_authorized_courses()}
+            enrollments = [e for e in enrollments if e.get("course_code") in allowed_codes]
+            courses = [c for c in courses if c.get("course_code") in allowed_codes]
     except Exception as e:
         flash(f"Error fetching enrollments: {e}", "danger")
         enrollments, students, courses = [], [], []
@@ -110,35 +115,38 @@ def delete_enrollment(enrollment_id):
 @login_required
 def attendance():
     """Renders the interactive glass attendance console."""
-    selected_course = request.args.get("course_code", "").strip()
-    if selected_course:
-        session["faculty_active_course"] = selected_course
-    elif session.get("faculty_active_course"):
-        selected_course = session["faculty_active_course"]
+    requested_course = request.args.get("course_code", "").strip()
     selected_date = request.args.get("att_date", date.today().strftime("%Y-%m-%d"))
 
     courses = []
     roster = []
+    selected_course = ""
     try:
+        courses = get_authorized_courses()
+        valid_codes = {c["course_code"] for c in courses}
+
+        if requested_course:
+            if requested_course in valid_codes:
+                selected_course = requested_course
+                session["faculty_active_course"] = selected_course
+            else:
+                flash(f"Access Denied: Course '{requested_course}' is not assigned to your faculty account.", "danger")
+        elif session.get("faculty_active_course") in valid_codes:
+            selected_course = session["faculty_active_course"]
+        elif courses:
+            selected_course = courses[0]["course_code"]
+
         if selected_course:
-            courses, roster = query_parallel([
-                ("SELECT course_code, title FROM Course ORDER BY course_code ASC", None, False),
-                (
-                    "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
-                    "COALESCE(a.status, 'Present') AS current_status, a.attendance_id "
-                    "FROM Enrollment e "
-                    "JOIN Student s ON e.student_id = s.student_id "
-                    "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id AND a.att_date = %s "
-                    "WHERE e.course_code = %s "
-                    "ORDER BY s.student_id ASC",
-                    (selected_date, selected_course),
-                    False,
-                ),
-            ])
-            courses = courses or []
-            roster = roster or []
-        else:
-            courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
+            roster = query_db(
+                "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
+                "COALESCE(a.status, 'Present') AS current_status, a.attendance_id "
+                "FROM Enrollment e "
+                "JOIN Student s ON e.student_id = s.student_id "
+                "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id AND a.att_date = %s "
+                "WHERE e.course_code = %s "
+                "ORDER BY s.student_id ASC",
+                (selected_date, selected_course),
+            ) or []
     except Exception as e:
         flash(f"Error loading attendance console: {e}", "danger")
 
@@ -161,17 +169,31 @@ def save_attendance():
         flash("Course and Date are required to log attendance.", "danger")
         return redirect(url_for("academic.attendance"))
 
-    # Parse student statuses from form
+    if not is_course_authorized(course_code):
+        flash(f"Access Denied: You are not authorized to save attendance for '{course_code}'.", "danger")
+        return redirect(url_for("academic.attendance"))
+
+    # Parse student statuses from form and verify enrollment IDs belong to this course
     enrollment_ids = request.form.getlist("enrollment_id")
     if not enrollment_ids:
         flash("No enrolled students found for the selected course.", "warning")
         return redirect(url_for("academic.attendance", course_code=course_code, att_date=att_date))
 
     try:
+        allowed_eids = {
+            r["enrollment_id"] for r in (
+                query_db("SELECT enrollment_id FROM Enrollment WHERE course_code = %s", (course_code,)) or []
+            )
+        }
         batch_rows = [
             (int(eid), att_date, "Present" if request.form.get(f"status_{eid}") == "Present" else "Absent")
             for eid in enrollment_ids
+            if eid.isdigit() and int(eid) in allowed_eids
         ]
+        if not batch_rows:
+            flash("No valid enrolled students matched the selected course.", "warning")
+            return redirect(url_for("academic.attendance", course_code=course_code, att_date=att_date))
+
         execute_batch(
             "INSERT INTO Attendance (enrollment_id, att_date, status) "
             "VALUES (%s, %s, %s) "
@@ -192,35 +214,38 @@ def save_attendance():
 @login_required
 def marks():
     """Renders the examination marks entry portal."""
-    selected_course = request.args.get("course_code", "").strip()
-    if selected_course:
-        session["faculty_active_course"] = selected_course
-    elif session.get("faculty_active_course"):
-        selected_course = session["faculty_active_course"]
+    requested_course = request.args.get("course_code", "").strip()
     selected_exam = request.args.get("exam_type", "Midterm")
 
     courses = []
     roster = []
+    selected_course = ""
     try:
+        courses = get_authorized_courses()
+        valid_codes = {c["course_code"] for c in courses}
+
+        if requested_course:
+            if requested_course in valid_codes:
+                selected_course = requested_course
+                session["faculty_active_course"] = selected_course
+            else:
+                flash(f"Access Denied: Course '{requested_course}' is not assigned to your faculty account.", "danger")
+        elif session.get("faculty_active_course") in valid_codes:
+            selected_course = session["faculty_active_course"]
+        elif courses:
+            selected_course = courses[0]["course_code"]
+
         if selected_course and selected_exam:
-            courses, roster = query_parallel([
-                ("SELECT course_code, title FROM Course ORDER BY course_code ASC", None, False),
-                (
-                    "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
-                    "m.mark_id, m.score "
-                    "FROM Enrollment e "
-                    "JOIN Student s ON e.student_id = s.student_id "
-                    "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id AND m.exam_type = %s "
-                    "WHERE e.course_code = %s "
-                    "ORDER BY s.student_id ASC",
-                    (selected_exam, selected_course),
-                    False,
-                ),
-            ])
-            courses = courses or []
-            roster = roster or []
-        else:
-            courses = query_db("SELECT course_code, title FROM Course ORDER BY course_code ASC") or []
+            roster = query_db(
+                "SELECT e.enrollment_id, s.student_id, s.full_name, s.photo_path, "
+                "m.mark_id, m.score "
+                "FROM Enrollment e "
+                "JOIN Student s ON e.student_id = s.student_id "
+                "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id AND m.exam_type = %s "
+                "WHERE e.course_code = %s "
+                "ORDER BY s.student_id ASC",
+                (selected_exam, selected_course),
+            ) or []
     except Exception as e:
         flash(f"Error loading marks console: {e}", "danger")
 
@@ -246,14 +271,25 @@ def save_marks():
         flash("Invalid course or exam type specified.", "danger")
         return redirect(url_for("academic.marks"))
 
+    if not is_course_authorized(course_code):
+        flash(f"Access Denied: You are not authorized to record marks for '{course_code}'.", "danger")
+        return redirect(url_for("academic.marks"))
+
     enrollment_ids = request.form.getlist("enrollment_id")
     if not enrollment_ids:
         flash("No student records available to update.", "warning")
         return redirect(url_for("academic.marks", course_code=course_code, exam_type=exam_type))
 
     try:
+        allowed_eids = {
+            r["enrollment_id"] for r in (
+                query_db("SELECT enrollment_id FROM Enrollment WHERE course_code = %s", (course_code,)) or []
+            )
+        }
         batch_rows = []
         for eid in enrollment_ids:
+            if not eid.isdigit() or int(eid) not in allowed_eids:
+                continue
             score_val = request.form.get(f"score_{eid}", "").strip()
             if score_val == "":
                 continue

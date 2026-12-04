@@ -100,8 +100,24 @@
       </span>
     </a>
     {% endfor %}
+    {% if not courses %}
+    <div class="w-100 py-3 px-2 text-secondary small d-flex align-items-center gap-2">
+      <i class="bi bi-shield-lock-fill text-warning fs-5"></i>
+      <span><strong>No courses are assigned to your faculty account yet.</strong> Please ask your HOD or Admin to assign your course in Courses / HOD Hub.</span>
+    </div>
+    {% endif %}
   </div>
 </div>
+
+{% if not selected_course %}
+<div class="glass-card p-5 text-center animate-stagger">
+  <i class="bi bi-shield-lock text-primary fs-1 d-block mb-2"></i>
+  <h5 class="fw-bold mb-1">Course Access Locked Until Assignment</h5>
+  <p class="text-secondary small mb-0">
+    For institutional security, faculty accounts only display student records for courses explicitly assigned to them.
+  </p>
+</div>
+{% endif %}
 
 {% if selected_course %}
 <!-- ====================================================================

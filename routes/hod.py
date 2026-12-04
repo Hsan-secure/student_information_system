@@ -59,7 +59,8 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         "FIELD(role, 'HOD', 'Admin', 'Faculty'), username ASC"
     )
     courses_sql = (
-        "SELECT c.course_code, c.title, c.credits, c.dept_id, d.dept_name, d.dept_head, "
+        "SELECT c.course_code, c.title, c.credits, c.dept_id, c.faculty_user_id, "
+        "d.dept_name, d.dept_head, u.username AS faculty_name, "
         "COUNT(DISTINCT e.enrollment_id) AS enrolled_count, "
         "COUNT(DISTINCT a.att_date) AS sessions_conducted, "
         "COALESCE(ROUND((SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END) / "
@@ -67,6 +68,7 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
         "COALESCE(ROUND(AVG(m.score), 1), 0.0) AS avg_score "
         "FROM Course c "
         "JOIN Department d ON c.dept_id = d.dept_id "
+        "LEFT JOIN Users u ON c.faculty_user_id = u.user_id "
         "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
         "LEFT JOIN Attendance a ON e.enrollment_id = a.enrollment_id "
         "LEFT JOIN Marks m ON e.enrollment_id = m.enrollment_id "
@@ -75,7 +77,7 @@ def _build_hod_overview_data(dept_filter=None, standing_filter="all"):
     if dept_filter:
         courses_sql += "WHERE c.dept_id = %s "
         course_params.append(int(dept_filter))
-    courses_sql += "GROUP BY c.course_code, c.title, c.credits, c.dept_id, d.dept_name, d.dept_head ORDER BY c.course_code ASC"
+    courses_sql += "GROUP BY c.course_code, c.title, c.credits, c.dept_id, c.faculty_user_id, d.dept_name, d.dept_head, u.username ORDER BY c.course_code ASC"
 
     stu_sql = (
         "SELECT s.student_id, s.full_name, s.email, s.phone, s.photo_path, "
@@ -421,6 +423,26 @@ def delete_staff(user_id):
         flash("Staff/Faculty account removed from governance roster.", "success")
     except Error as e:
         flash(f"Failed to delete account: {e.msg}", "danger")
+
+    return redirect(url_for("hod.index"))
+
+
+@hod_bp.route("/course/assign/<course_code>", methods=["POST"])
+@login_required
+@role_required(["HOD"])
+def assign_course_faculty(course_code):
+    """Allows the HOD to assign or reassign a Faculty owner for any course."""
+    faculty_user_id = request.form.get("faculty_user_id", "").strip()
+    fac_val = int(faculty_user_id) if faculty_user_id.isdigit() else None
+    try:
+        query_db(
+            "UPDATE Course SET faculty_user_id = %s WHERE course_code = %s",
+            (fac_val, course_code),
+            commit=True,
+        )
+        flash(f"Course '{course_code}' faculty assignment updated successfully.", "success")
+    except Error as e:
+        flash(f"Course assignment failed: {e.msg}", "danger")
 
     return redirect(url_for("hod.index"))
 

@@ -10,7 +10,7 @@ from datetime import datetime, date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, make_response, session, jsonify
 import pandas as pd
 from db import query_db, call_proc, query_parallel
-from routes.auth import login_required, role_required
+from routes.auth import login_required, role_required, get_authorized_courses, is_course_authorized, is_privileged_staff
 
 faculty_bp = Blueprint("faculty", __name__, url_prefix="/faculty")
 
@@ -384,23 +384,11 @@ def index(course_code=None):
     Enables faculty to monitor enrollment rosters, live attendance percentages,
     exam performances (midterm/final), and flag at-risk candidates.
     """
-    # 1. Fetch available courses
-    courses = []
+    # 1. Fetch authorized courses (Admin/HOD see all; Faculty see strictly their assigned courses)
     try:
-        courses = query_db(
-            "SELECT c.course_code, c.title, c.credits, c.dept_id, d.dept_name, "
-            "COUNT(DISTINCT e.enrollment_id) AS enrolled_count "
-            "FROM Course c "
-            "JOIN Department d ON c.dept_id = d.dept_id "
-            "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
-            "GROUP BY c.course_code, c.title, c.credits, c.dept_id, d.dept_name "
-            "ORDER BY c.course_code ASC"
-        ) or []
+        courses = get_authorized_courses()
     except Exception:
         courses = []
-
-    if not courses:
-        courses = get_demo_courses()
 
     # Determine selected course (route param -> query param -> sticky session -> first course)
     requested_code = (
@@ -411,28 +399,31 @@ def index(course_code=None):
     ).strip()
     valid_codes = {c["course_code"] for c in courses}
 
-    if requested_code and requested_code in valid_codes:
-        course_code = requested_code
-        session["faculty_active_course"] = course_code
+    if requested_code:
+        if requested_code in valid_codes:
+            course_code = requested_code
+            session["faculty_active_course"] = course_code
+        else:
+            flash(f"Access Denied: Course '{requested_code}' is not assigned to your faculty account.", "danger")
+            return redirect(url_for("faculty.index"))
     elif session.get("faculty_active_course") in valid_codes:
         course_code = session["faculty_active_course"]
     elif courses:
         course_code = courses[0]["course_code"]
+        session["faculty_active_course"] = course_code
+    else:
+        session.pop("faculty_active_course", None)
 
     # Active course details
     selected_course = next((c for c in courses if c["course_code"] == course_code), courses[0] if courses else None)
 
-    # 2. Fetch enrolled students for selected course in batched query (eliminates N+1 round trips)
+    # 2. Fetch enrolled students for selected course from shared cached telemetry
     students = []
     try:
         if selected_course:
             students = _fetch_course_roster_telemetry(selected_course["course_code"])
     except Exception:
         students = []
-
-    # If database returned zero students (e.g. offline sandbox or empty table), load rich demo students
-    if not students and selected_course:
-        students = get_demo_students(selected_course["course_code"])
 
     # 3. Calculate Course-Level KPI Metrics safely with float casting
     total_enrolled = len(students)
@@ -473,6 +464,10 @@ def index(course_code=None):
 @role_required(["Admin", "Faculty"])
 def export_roster(course_code):
     """Generates and downloads a clean CSV report of the course student roster."""
+    if not is_course_authorized(course_code):
+        flash(f"Access Denied: Course '{course_code}' is not assigned to your faculty account.", "danger")
+        return redirect(url_for("faculty.index"))
+
     students = []
     try:
         roster = _fetch_course_roster_telemetry(course_code)
@@ -534,6 +529,11 @@ def api_student_attendance_log(student_id, course_code):
     Returns granular, chronological session-by-session attendance logs
     for a specific student within a course for staff coordinator review.
     """
+    if not is_course_authorized(course_code):
+        return jsonify({
+            "success": False,
+            "error": f"Access Denied: Course '{course_code}' is not assigned to your faculty account."
+        }), 403
     try:
         # 1. Fetch student & enrollment info alongside distinct session dates in parallel
         student_info, course_dates = query_parallel([
@@ -703,22 +703,22 @@ def attendance_logs():
 
     courses = []
     try:
-        courses = query_db(
-            "SELECT course_code, title, credits FROM Course ORDER BY course_code ASC"
-        ) or []
+        courses = get_authorized_courses()
     except Exception:
         courses = []
 
-    if not courses:
-        courses = get_demo_courses()
-
     valid_codes = {c["course_code"] for c in courses}
-    if course_code and course_code in valid_codes:
-        session["faculty_active_course"] = course_code
-    elif not course_code and session.get("faculty_active_course") in valid_codes:
+    if course_code:
+        if course_code in valid_codes:
+            session["faculty_active_course"] = course_code
+        else:
+            flash(f"Access Denied: Course '{course_code}' is not assigned to your faculty account.", "danger")
+            return redirect(url_for("faculty.attendance_logs"))
+    elif session.get("faculty_active_course") in valid_codes:
         course_code = session["faculty_active_course"]
-    elif not course_code and courses:
+    elif courses:
         course_code = courses[0]["course_code"]
+        session["faculty_active_course"] = course_code
 
     selected_course = next((c for c in courses if c["course_code"] == course_code), courses[0] if courses else None)
 
@@ -847,9 +847,18 @@ def attendance_logs():
 @role_required(["Admin", "Faculty"])
 def export_attendance_logs():
     """Exports attendance audit session trails to CSV for collegiate recordkeeping."""
-    course_code = request.args.get("course_code", "")
-    student_id = request.args.get("student_id", "")
+    course_code = request.args.get("course_code", "").strip()
+    student_id = request.args.get("student_id", "").strip()
     status_filter = request.args.get("status", "All")
+
+    if course_code and not is_course_authorized(course_code):
+        flash(f"Access Denied: Course '{course_code}' is not assigned to your faculty account.", "danger")
+        return redirect(url_for("faculty.attendance_logs"))
+
+    allowed_codes = [c["course_code"] for c in get_authorized_courses()]
+    if not is_privileged_staff() and not allowed_codes:
+        flash("Access Denied: No courses are assigned to your faculty account.", "warning")
+        return redirect(url_for("faculty.attendance_logs"))
 
     rows = []
     try:
@@ -866,6 +875,10 @@ def export_attendance_logs():
         if course_code:
             query += "AND e.course_code = %s "
             params.append(course_code)
+        elif not is_privileged_staff():
+            placeholders = ", ".join(["%s"] * len(allowed_codes))
+            query += f"AND e.course_code IN ({placeholders}) "
+            params.extend(allowed_codes)
         if student_id:
             query += "AND s.student_id = %s "
             params.append(student_id)

@@ -52,6 +52,7 @@
           <th>Title</th>
           <th>Credits</th>
           <th>Department</th>
+          <th>Assigned Faculty</th>
           <th>Enrolled</th>
           <th class="text-end">Actions</th>
         </tr>
@@ -72,6 +73,15 @@
             <span class="text-secondary">{{ c.dept_name }}</span>
           </td>
           <td>
+            {% if c.faculty_name %}
+            <span class="badge bg-success-subtle text-success px-2 py-1 rounded-pill">
+              <i class="bi bi-person-lock me-1"></i>{{ c.faculty_name }}
+            </span>
+            {% else %}
+            <span class="badge bg-warning-subtle text-warning px-2 py-1 rounded-pill">Unassigned</span>
+            {% endif %}
+          </td>
+          <td>
             <span class="badge bg-indigo-subtle text-indigo px-3 py-1 rounded-pill mono">
               {{ c.enrolled_count }} Students
             </span>
@@ -79,7 +89,7 @@
           <td class="text-end">
             {% if session.get('role') in ('Admin', 'HOD') %}
             <div class="btn-group btn-group-sm">
-              <button class="btn-secondary-glass py-1 px-2" onclick="openEditCourse('{{ c.course_code }}', '{{ c.title|escape }}', {{ c.credits }}, {{ c.dept_id }})" title="Edit">
+              <button class="btn-secondary-glass py-1 px-2" onclick="openEditCourse('{{ c.course_code }}', '{{ c.title|escape }}', {{ c.credits }}, {{ c.dept_id }}, '{{ c.faculty_user_id or '' }}')" title="Edit">
                 <i class="bi bi-pencil-fill text-indigo"></i>
               </button>
               <form method="POST" action="{{ url_for('courses.delete', course_code=c.course_code) }}" class="d-inline" onsubmit="return confirmGlassDelete(this, '{{ c.course_code }} - {{ c.title }}');">
@@ -147,6 +157,15 @@
               {% endfor %}
             </select>
           </div>
+          <div class="mb-3">
+            <label class="form-label-glass">Assigned Faculty Owner</label>
+            <select name="faculty_user_id" class="form-glass-control">
+              <option value="">Unassigned (Open to Claim)</option>
+              {% for f in faculties %}
+              <option value="{{ f.user_id }}">{{ f.username }}</option>
+              {% endfor %}
+            </select>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary-glass" data-bs-dismiss="modal">Cancel</button>
@@ -190,6 +209,15 @@
               {% endfor %}
             </select>
           </div>
+          <div class="mb-3">
+            <label class="form-label-glass">Assigned Faculty Owner</label>
+            <select id="edit_faculty_user_id" name="faculty_user_id" class="form-glass-control">
+              <option value="">Unassigned</option>
+              {% for f in faculties %}
+              <option value="{{ f.user_id }}">{{ f.username }}</option>
+              {% endfor %}
+            </select>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary-glass" data-bs-dismiss="modal">Cancel</button>
@@ -203,12 +231,14 @@
 
 {% block extra_scripts %}
 <script>
-function openEditCourse(code, title, credits, deptId) {
+function openEditCourse(code, title, credits, deptId, facultyUserId) {
   document.getElementById('editCourseForm').action = '/courses/edit/' + encodeURIComponent(code);
   document.getElementById('edit_course_code').value = code;
   document.getElementById('edit_title').value = title;
   document.getElementById('edit_credits').value = credits;
   document.getElementById('edit_dept_id').value = deptId;
+  const facSel = document.getElementById('edit_faculty_user_id');
+  if (facSel) facSel.value = facultyUserId || '';
   new bootstrap.Modal(document.getElementById('editCourseModal')).show();
 }
 

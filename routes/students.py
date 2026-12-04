@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, jsonify
 from werkzeug.utils import secure_filename
 from db import query_db, call_proc, query_parallel
-from routes.auth import login_required, role_required
+from routes.auth import login_required, role_required, is_privileged_staff, get_authorized_courses, get_authorized_student_ids
 from mysql.connector import Error
 
 students_bp = Blueprint("students", __name__, url_prefix="/students")
@@ -247,6 +247,10 @@ def index():
         ])
         students = students or []
         departments = departments or []
+
+        allowed_sids = get_authorized_student_ids()
+        if allowed_sids is not None:
+            students = [s for s in students if s.get("student_id") in allowed_sids]
     except Exception as e:
         flash(f"Error loading student directory: {e}", "danger")
         students = []
@@ -513,9 +517,19 @@ def profile(student_id):
             flash(f"Student '{student_id}' not found in database.", "warning")
             return redirect(url_for("students.index"))
 
+        allowed_sids = get_authorized_student_ids()
+        if allowed_sids is not None and student["student_id"] not in allowed_sids:
+            flash(f"Access Denied: Student '{student_id}' is not enrolled in your assigned course(s).", "danger")
+            return redirect(url_for("students.index"))
+
+        scoped_academic = all_academic or []
+        if not is_privileged_staff():
+            allowed_codes = {c["course_code"] for c in get_authorized_courses()}
+            scoped_academic = [r for r in scoped_academic if r.get("course_code") in allowed_codes]
+
         id_card_front, id_card_back = resolve_student_id_card(student)
         attendance_stats, marksheet, overall_attendance, overall_avg_mark, _ = _fetch_student_academic_data(
-            student["student_id"], all_rows=all_academic
+            student["student_id"], all_rows=scoped_academic
         )
 
     except Exception as e:

@@ -35,23 +35,43 @@ CREATE TABLE Department (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ====================================================================
+-- TABLE 7: Users
+-- Role-Based Access Control (HOD / Admin / Faculty) with hashed credentials.
+-- ====================================================================
+CREATE TABLE Users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(80) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('HOD', 'Admin', 'Faculty') NOT NULL DEFAULT 'Faculty',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_users_username UNIQUE (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ====================================================================
 -- TABLE 2: Course
--- Normalization: 3NF - PK is course_code; dept_id is FK referencing Department.
+-- Normalization: 3NF - PK is course_code; dept_id references Department;
+-- faculty_user_id references assigned Faculty user in Users.
 -- ====================================================================
 CREATE TABLE Course (
     course_code VARCHAR(20) PRIMARY KEY,
     title VARCHAR(150) NOT NULL,
     credits INT NOT NULL,
     dept_id INT NOT NULL,
+    faculty_user_id INT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_course_credits CHECK (credits > 0),
     CONSTRAINT fk_course_dept FOREIGN KEY (dept_id)
         REFERENCES Department (dept_id)
         ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+    CONSTRAINT fk_course_faculty FOREIGN KEY (faculty_user_id)
+        REFERENCES Users (user_id)
+        ON DELETE SET NULL
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_course_dept ON Course(dept_id);
+CREATE INDEX idx_course_faculty ON Course(faculty_user_id);
 
 -- ====================================================================
 -- TABLE 3: Student
@@ -146,19 +166,6 @@ CREATE TABLE Marks (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_marks_enrollment ON Marks(enrollment_id);
-
--- ====================================================================
--- TABLE 7: Users
--- Role-Based Access Control (Admin / Faculty) with hashed credentials.
--- ====================================================================
-CREATE TABLE Users (
-    user_id INT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(80) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role ENUM('HOD', 'Admin', 'Faculty') NOT NULL DEFAULT 'Faculty',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_users_username UNIQUE (username)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ====================================================================
 -- TABLE 8: Audit_Log

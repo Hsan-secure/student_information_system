@@ -14,33 +14,38 @@ courses_bp = Blueprint("courses", __name__, url_prefix="/courses")
 @courses_bp.route("/")
 @login_required
 def index():
-    """Renders the course catalog with department filter tabs."""
+    """Renders the course catalog with department filter tabs and faculty assignment."""
     try:
-        courses, departments = query_parallel([
+        courses, departments, faculties = query_parallel([
             (
-                "SELECT c.course_code, c.title, c.credits, c.dept_id, d.dept_name, "
-                "COUNT(e.enrollment_id) AS enrolled_count "
+                "SELECT c.course_code, c.title, c.credits, c.dept_id, c.faculty_user_id, "
+                "d.dept_name, u.username AS faculty_name, COUNT(e.enrollment_id) AS enrolled_count "
                 "FROM Course c "
                 "JOIN Department d ON c.dept_id = d.dept_id "
+                "LEFT JOIN Users u ON c.faculty_user_id = u.user_id "
                 "LEFT JOIN Enrollment e ON c.course_code = e.course_code "
-                "GROUP BY c.course_code, c.title, c.credits, c.dept_id, d.dept_name "
+                "GROUP BY c.course_code, c.title, c.credits, c.dept_id, c.faculty_user_id, d.dept_name, u.username "
                 "ORDER BY c.course_code ASC",
                 None,
                 False,
             ),
             ("SELECT dept_id, dept_name FROM Department ORDER BY dept_name ASC", None, False),
+            ("SELECT user_id, username FROM Users WHERE role = 'Faculty' ORDER BY username ASC", None, False),
         ])
         courses = courses or []
         departments = departments or []
+        faculties = faculties or []
     except Exception as e:
         flash(f"Error loading curriculum: {e}", "danger")
         courses = []
         departments = []
+        faculties = []
 
     return render_template(
         "courses.html",
         courses=courses,
-        departments=departments
+        departments=departments,
+        faculties=faculties
     )
 
 @courses_bp.route("/add", methods=["POST"])
@@ -52,6 +57,7 @@ def add():
     title = request.form.get("title", "").strip()
     credits = request.form.get("credits", "").strip()
     dept_id = request.form.get("dept_id", "").strip()
+    faculty_user_id = request.form.get("faculty_user_id", "").strip()
 
     if not course_code or not title or not credits or not dept_id:
         flash("All course fields are required.", "danger")
@@ -63,9 +69,10 @@ def add():
             flash("Credits must be a positive integer.", "warning")
             return redirect(url_for("courses.index"))
 
+        fac_id_val = int(faculty_user_id) if faculty_user_id.isdigit() else None
         query_db(
-            "INSERT INTO Course (course_code, title, credits, dept_id) VALUES (%s, %s, %s, %s)",
-            (course_code, title, credits_int, int(dept_id)),
+            "INSERT INTO Course (course_code, title, credits, dept_id, faculty_user_id) VALUES (%s, %s, %s, %s, %s)",
+            (course_code, title, credits_int, int(dept_id), fac_id_val),
             commit=True
         )
         flash(f"Course '{course_code} - {title}' registered successfully.", "success")
@@ -83,19 +90,21 @@ def add():
 @login_required
 @role_required(["Admin"])
 def edit(course_code):
-    """Updates course title, credits, or department."""
+    """Updates course title, credits, department, or assigned faculty."""
     title = request.form.get("title", "").strip()
     credits = request.form.get("credits", "").strip()
     dept_id = request.form.get("dept_id", "").strip()
+    faculty_user_id = request.form.get("faculty_user_id", "").strip()
 
     if not title or not credits or not dept_id:
         flash("Title, credits, and department are mandatory.", "danger")
         return redirect(url_for("courses.index"))
 
     try:
+        fac_id_val = int(faculty_user_id) if faculty_user_id.isdigit() else None
         query_db(
-            "UPDATE Course SET title = %s, credits = %s, dept_id = %s WHERE course_code = %s",
-            (title, int(credits), int(dept_id), course_code),
+            "UPDATE Course SET title = %s, credits = %s, dept_id = %s, faculty_user_id = %s WHERE course_code = %s",
+            (title, int(credits), int(dept_id), fac_id_val, course_code),
             commit=True
         )
         flash(f"Course '{course_code}' updated successfully.", "success")

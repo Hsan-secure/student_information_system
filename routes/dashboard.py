@@ -6,7 +6,7 @@ live audit activity feed, and instant global search API.
 
 from flask import Blueprint, render_template, jsonify, request
 from db import query_parallel
-from routes.auth import login_required
+from routes.auth import login_required, is_privileged_staff, get_authorized_courses, get_authorized_student_ids
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -168,7 +168,12 @@ def global_search_api():
             ),
         ])
 
+        allowed_sids = get_authorized_student_ids()
+        allowed_codes = None if is_privileged_staff() else {c["course_code"] for c in get_authorized_courses()}
+
         for s in (students or []):
+            if allowed_sids is not None and s["student_id"] not in allowed_sids:
+                continue
             results.append({
                 "category": "Student",
                 "title": s["full_name"],
@@ -177,6 +182,8 @@ def global_search_api():
             })
 
         for c in (courses or []):
+            if allowed_codes is not None and c["course_code"] not in allowed_codes:
+                continue
             results.append({
                 "category": "Course",
                 "title": f"{c['course_code']} - {c['title']}",

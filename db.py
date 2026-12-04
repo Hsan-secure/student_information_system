@@ -216,6 +216,37 @@ def _repair_cloud_collation(pool):
             )
             conn.commit()
             logger.info("Cloud MySQL collation & stored procedures aligned successfully.")
+
+        # Ensure Course.faculty_user_id exists for Faculty Course Ownership Isolation
+        cur.execute("SHOW COLUMNS FROM Course LIKE 'faculty_user_id'")
+        if not cur.fetchone():
+            logger.info("Migrating Course table to support faculty course ownership (faculty_user_id)...")
+            cur.execute("ALTER TABLE Course ADD COLUMN faculty_user_id INT NULL AFTER dept_id")
+            try:
+                cur.execute(
+                    "ALTER TABLE Course ADD CONSTRAINT fk_course_faculty "
+                    "FOREIGN KEY (faculty_user_id) REFERENCES Users (user_id) "
+                    "ON DELETE SET NULL ON UPDATE CASCADE"
+                )
+            except Error:
+                pass
+            try:
+                cur.execute("CREATE INDEX idx_course_faculty ON Course(faculty_user_id)")
+            except Error:
+                pass
+            # Initial ownership mapping for existing courses & registered faculty accounts
+            cur.execute(
+                "UPDATE Course c JOIN Users u ON LOWER(u.username) = 'a komala' AND u.role = 'Faculty' "
+                "SET c.faculty_user_id = u.user_id "
+                "WHERE c.course_code = '25RBSCCTSU6' AND c.faculty_user_id IS NULL"
+            )
+            cur.execute(
+                "UPDATE Course c JOIN Users u ON LOWER(u.username) = 'goli nageshwarao' AND u.role = 'Faculty' "
+                "SET c.faculty_user_id = u.user_id "
+                "WHERE c.course_code = '25SCRT92882' AND c.faculty_user_id IS NULL"
+            )
+            conn.commit()
+            logger.info("Course.faculty_user_id migration completed.")
     except Error as err:
         logger.warning(f"Collation auto-check skipped/notice: {err}")
         if conn:
