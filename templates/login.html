@@ -493,174 +493,100 @@
           </div>
 
           <!-- ==========================================================
-               PERSONA 2: Dedicated Faculty Login List & Self-Registration
+               PERSONA 2: Unified Smart Faculty Portal (First-Time Setup <-> Sign In)
                ========================================================== -->
           <div id="facultyPortalSection" class="{% if active_tab not in ('faculty', 'register') %}d-none{% endif %}">
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-              <div>
-                <h3 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
-                  Faculty Access Gateway
-                </h3>
-                <p class="text-secondary small mb-0" style="font-size: 0.82rem;">
-                  Select your registered faculty profile or register a new faculty account with your custom password.
-                </p>
-              </div>
+            <div class="mb-3">
+              <h3 class="fw-bold mb-1" style="font-family: var(--font-display); letter-spacing: -0.02em;">
+                Faculty Access Gateway
+              </h3>
+              <p class="text-secondary small mb-0" style="font-size: 0.82rem;">
+                Select your HOD-added faculty name. First-time users set &amp; confirm their custom password; returning faculty sign in with their registered password.
+              </p>
             </div>
 
-            <!-- Sub-Tabs: Sign In vs Register -->
-            <div class="d-flex gap-2 mb-3">
-              <button type="button" id="btnFacultySignInTab"
-                      class="demo-pill-btn flex-grow-1 justify-content-center py-2 {% if active_tab != 'register' %}border-primary text-primary{% endif %}"
-                      onclick="switchFacultyMode('signin')">
-                <i class="bi bi-box-arrow-in-right"></i>
-                <span>Faculty Sign In ({{ registered_faculties|length if registered_faculties is defined else 0 }})</span>
-              </button>
-              <button type="button" id="btnFacultyRegisterTab"
-                      class="demo-pill-btn flex-grow-1 justify-content-center py-2 {% if active_tab == 'register' %}border-primary text-primary{% endif %}"
-                      onclick="switchFacultyMode('register')">
-                <i class="bi bi-person-plus-fill"></i>
-                <span>Register Faculty Account</span>
-              </button>
-            </div>
+            {% if all_faculties %}
+            <form id="facultySmartForm" method="POST" action="{{ url_for('auth.login') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="login_portal" value="faculty">
 
-            <!-- SUB-MODE A: Faculty Sign In (Registered Faculty List + Custom Password) -->
-            <div id="facultySignInPane" class="{% if active_tab == 'register' %}d-none{% endif %}">
-              {% if registered_faculties %}
-              <form method="POST" action="{{ url_for('auth.login') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="login_portal" value="faculty">
-
-                <!-- Registered Faculty List Selector -->
-                <div class="mb-3">
-                  <label for="facultySelectInput" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
-                    CHOOSE REGISTERED FACULTY NAME *
-                  </label>
-                  <select id="facultySelectInput" name="username" class="form-control-academic" required onchange="updateFacultyCourseHint()">
-                    <option value="" disabled {% if not preselected_faculty %}selected{% endif %}>Select your registered faculty name...</option>
-                    {% for f in registered_faculties %}
-                    <option value="{{ f.username }}"
-                            data-courses="{{ f.assigned_courses or 'Pending Course Assignment (Contact Admin/HOD)' }}"
-                            {% if preselected_faculty == f.username %}selected{% endif %}>
-                      {{ f.username }}{% if f.assigned_courses %} — ({{ f.assigned_courses }}){% else %} — (Course Pending){% endif %}
-                    </option>
-                    {% endfor %}
-                  </select>
-                </div>
-
-                <!-- Quick Clickable Registered Faculty Chips -->
-                <div class="one-click-demo-bar mb-3">
-                  <span class="text-muted small fw-semibold" style="font-size: 0.72rem;">Registered:</span>
-                  {% for f in registered_faculties %}
-                  <button type="button" class="demo-pill-btn" onclick="selectRegisteredFaculty('{{ f.username|escape }}')">
-                    <i class="bi bi-person-check-fill text-success"></i> {{ f.username }}
-                  </button>
+              <!-- Registered / HOD-Authorized Faculty List Selector -->
+              <div class="mb-3">
+                <label for="facultySelectInput" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
+                  CHOOSE FACULTY NAME *
+                </label>
+                <select id="facultySelectInput" name="username" class="form-control-academic" required onchange="updateFacultyCourseHint()">
+                  <option value="" disabled {% if not preselected_faculty %}selected{% endif %}>Choose your faculty username...</option>
+                  {% for f in all_faculties %}
+                  <option value="{{ f.username }}"
+                          data-registered="{{ '1' if f.is_registered else '0' }}"
+                          data-courses="{{ f.assigned_courses or 'Pending Course Assignment (Contact Admin/HOD)' }}"
+                          {% if preselected_faculty == f.username %}selected{% endif %}>
+                    {{ f.username }}{% if f.assigned_courses %} — ({{ f.assigned_courses }}){% endif %} [{{ 'Registered' if f.is_registered else 'First-Time Setup' }}]
+                  </option>
                   {% endfor %}
-                </div>
-
-                <div id="facultyAssignedHint" class="small text-secondary mb-3 px-2 py-1 rounded-2" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); font-size: 0.76rem;">
-                  <i class="bi bi-shield-lock-fill text-primary me-1"></i>
-                  Assigned Course Access: <strong id="facultyCourseHintText">Select a faculty name above</strong>
-                </div>
-
-                <div class="mb-3">
-                  <div class="d-flex align-items-center justify-content-between mb-1">
-                    <label for="facultyPasswordInput" class="form-label small fw-semibold mb-0" style="font-size: 0.78rem; color: var(--text-secondary);">
-                      YOUR CUSTOM PASSWORD *
-                    </label>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" style="font-size: 0.74rem;" onclick="togglePassword('facultyPasswordInput', 'facPwIcon')">
-                      <i class="bi bi-eye" id="facPwIcon"></i> Show
-                    </button>
-                  </div>
-                  <input type="password" id="facultyPasswordInput" name="password" class="form-control-academic" placeholder="Enter your registered password" required autocomplete="current-password">
-                </div>
-
-                <button type="submit" class="btn-gateway-submit mb-3">
-                  <span>Sign In to My Assigned Course(s)</span>
-                  <i class="bi bi-shield-lock-fill"></i>
-                </button>
-              </form>
-              {% else %}
-              <div class="p-3 rounded-3 mb-3 text-center" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
-                <i class="bi bi-person-plus fs-4 text-primary d-block mb-1"></i>
-                <div class="fw-semibold small mb-1">No Faculty Accounts Registered Yet</div>
-                <div class="text-muted small mb-2">Register your faculty username &amp; custom password first to unlock your course portal.</div>
-                <button type="button" class="btn btn-sm btn-primary-glass" onclick="switchFacultyMode('register')">
-                  Register Now
-                </button>
+                </select>
               </div>
-              {% endif %}
-            </div>
 
-            <!-- SUB-MODE B: HOD-Approved Faculty Self-Registration Form -->
-            <div id="facultyRegisterPane" class="{% if active_tab != 'register' %}d-none{% endif %}">
-              {% if pending_faculties %}
-              <form method="POST" action="{{ url_for('auth.faculty_register') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-                <div class="mb-3">
-                  <label for="regFacultyUsername" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
-                    SELECT HOD-APPROVED FACULTY NAME *
-                  </label>
-                  <select id="regFacultyUsername" name="username" class="form-control-academic" required>
-                    <option value="" disabled {% if not preselected_pending %}selected{% endif %}>Choose your HOD-authorized faculty profile...</option>
-                    {% for pf in pending_faculties %}
-                    <option value="{{ pf.username }}" {% if preselected_pending == pf.username %}selected{% endif %}>
-                      {{ pf.username }}{% if pf.assigned_courses %} — ({{ pf.assigned_courses }}){% else %} — (Course Pending){% endif %}
-                    </option>
-                    {% endfor %}
-                  </select>
-                  <div class="text-muted mt-1" style="font-size: 0.72rem;">
-                    Only faculty profiles added by the HOD appear here to set their custom login password.
-                  </div>
-                </div>
-
-                {% if unassigned_courses %}
-                <div class="mb-3">
-                  <label for="regFacultyCourse" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
-                    UNASSIGNED COURSE (OPTIONAL)
-                  </label>
-                  <select id="regFacultyCourse" name="course_code" class="form-control-academic">
-                    <option value="">Keep HOD course assignment</option>
-                    {% for c in unassigned_courses %}
-                    <option value="{{ c.course_code }}">{{ c.course_code }} — {{ c.title }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
-                {% endif %}
-
-                <div class="row g-2 mb-3">
-                  <div class="col-sm-6">
-                    <label for="regFacultyPassword" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
-                      CUSTOM PASSWORD *
-                    </label>
-                    <input type="password" id="regFacultyPassword" name="password" class="form-control-academic" placeholder="Min. 6 characters" minlength="6" required autocomplete="new-password">
-                  </div>
-                  <div class="col-sm-6">
-                    <label for="regFacultyConfirm" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
-                      CONFIRM PASSWORD *
-                    </label>
-                    <input type="password" id="regFacultyConfirm" name="confirm_password" class="form-control-academic" placeholder="Re-enter password" minlength="6" required autocomplete="new-password">
-                  </div>
-                </div>
-
-                <button type="submit" class="btn-gateway-submit mb-3">
-                  <i class="bi bi-person-plus-fill"></i>
-                  <span>Complete Faculty Registration</span>
+              <!-- Quick Clickable Faculty Chips -->
+              <div class="one-click-demo-bar mb-3">
+                <span class="text-muted small fw-semibold" style="font-size: 0.72rem;">Faculty:</span>
+                {% for f in all_faculties %}
+                <button type="button" class="demo-pill-btn" onclick="selectRegisteredFaculty('{{ f.username|escape }}')">
+                  {% if f.is_registered %}
+                  <i class="bi bi-person-check-fill text-success"></i>
+                  {% else %}
+                  <i class="bi bi-key-fill text-info"></i>
+                  {% endif %}
+                  {{ f.username }}
                 </button>
-              </form>
-              {% else %}
-              <div class="p-3 rounded-3 mb-3 text-center" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
-                <i class="bi bi-shield-lock-fill fs-4 text-warning d-block mb-1"></i>
-                <div class="fw-semibold small mb-1">HOD Approval Required to Register</div>
-                <div class="text-muted small mb-2">
-                  No new faculty profiles are waiting for registration. Only faculty added by the HOD in <strong>HOD Hub</strong> can register an account here.
-                </div>
-                <a href="{{ url_for('hod.hod_login') }}" class="btn btn-sm btn-secondary-glass">
-                  <i class="bi bi-shield-fill-check text-success me-1"></i>HOD Portal
-                </a>
+                {% endfor %}
               </div>
-              {% endif %}
+
+              <div id="facultyAssignedHint" class="small text-secondary mb-2 px-2 py-1 rounded-2" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); font-size: 0.76rem;">
+                <i class="bi bi-shield-lock-fill text-primary me-1"></i>
+                Assigned Course: <strong id="facultyCourseHintText">Select a faculty name above</strong>
+              </div>
+
+              <div id="facultyModeBanner" class="small mb-3 px-2 py-2 rounded-2 d-none" style="background: rgba(2, 132, 199, 0.1); border: 1px solid rgba(2, 132, 199, 0.28); font-size: 0.78rem; color: var(--text-primary);">
+                <i id="facultyModeIcon" class="bi bi-key-fill text-info me-1"></i>
+                <span id="facultyModeText"></span>
+              </div>
+
+              <div class="mb-3">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <label id="facultyPasswordLabel" for="facultyPasswordInput" class="form-label small fw-semibold mb-0" style="font-size: 0.78rem; color: var(--text-secondary);">
+                    PASSWORD *
+                  </label>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-muted" style="font-size: 0.74rem;" onclick="togglePassword('facultyPasswordInput', 'facPwIcon')">
+                    <i class="bi bi-eye" id="facPwIcon"></i> Show
+                  </button>
+                </div>
+                <input type="password" id="facultyPasswordInput" name="password" class="form-control-academic" placeholder="Enter password" minlength="6" required autocomplete="current-password">
+              </div>
+
+              <div id="facultyConfirmBox" class="mb-3 d-none">
+                <label for="facultyConfirmInput" class="form-label small fw-semibold mb-1" style="font-size: 0.78rem; color: var(--text-secondary);">
+                  RE-ENTER CUSTOM PASSWORD *
+                </label>
+                <input type="password" id="facultyConfirmInput" name="confirm_password" class="form-control-academic" placeholder="Re-enter custom password to register" minlength="6" autocomplete="new-password">
+              </div>
+
+              <button type="submit" id="facultySubmitBtn" class="btn-gateway-submit mb-3">
+                <span id="facultySubmitLabel">Continue</span>
+                <i class="bi bi-arrow-right"></i>
+              </button>
+            </form>
+            {% else %}
+            <div class="p-3 rounded-3 mb-3 text-center" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
+              <i class="bi bi-shield-lock-fill fs-4 text-warning d-block mb-1"></i>
+              <div class="fw-semibold small mb-1">No Faculty Added Yet</div>
+              <div class="text-muted small mb-2">Only faculty members added by the HOD in <strong>HOD Hub</strong> can register and sign in here.</div>
+              <a href="{{ url_for('hod.hod_login') }}" class="btn btn-sm btn-secondary-glass">
+                <i class="bi bi-shield-fill-check text-success me-1"></i>HOD Portal
+              </a>
             </div>
+            {% endif %}
           </div>
 
           <!-- ==========================================================
@@ -813,25 +739,6 @@ function switchLoginPersona(persona) {
   }
 }
 
-function switchFacultyMode(mode) {
-  const signInTab = document.getElementById('btnFacultySignInTab');
-  const regTab = document.getElementById('btnFacultyRegisterTab');
-  const signInPane = document.getElementById('facultySignInPane');
-  const regPane = document.getElementById('facultyRegisterPane');
-
-  if (mode === 'register') {
-    if (regTab) { regTab.classList.add('border-primary', 'text-primary'); }
-    if (signInTab) { signInTab.classList.remove('border-primary', 'text-primary'); }
-    if (regPane) regPane.classList.remove('d-none');
-    if (signInPane) signInPane.classList.add('d-none');
-  } else {
-    if (signInTab) { signInTab.classList.add('border-primary', 'text-primary'); }
-    if (regTab) { regTab.classList.remove('border-primary', 'text-primary'); }
-    if (signInPane) signInPane.classList.remove('d-none');
-    if (regPane) regPane.classList.add('d-none');
-  }
-}
-
 function selectRegisteredFaculty(username) {
   const sel = document.getElementById('facultySelectInput');
   const pw = document.getElementById('facultyPasswordInput');
@@ -845,11 +752,61 @@ function selectRegisteredFaculty(username) {
 function updateFacultyCourseHint() {
   const sel = document.getElementById('facultySelectInput');
   const hint = document.getElementById('facultyCourseHintText');
+  const form = document.getElementById('facultySmartForm');
+  const banner = document.getElementById('facultyModeBanner');
+  const bannerIcon = document.getElementById('facultyModeIcon');
+  const bannerText = document.getElementById('facultyModeText');
+  const pwLabel = document.getElementById('facultyPasswordLabel');
+  const pwInput = document.getElementById('facultyPasswordInput');
+  const confirmBox = document.getElementById('facultyConfirmBox');
+  const confirmInput = document.getElementById('facultyConfirmInput');
+  const submitLabel = document.getElementById('facultySubmitLabel');
+
   if (!sel || !hint) return;
   const opt = sel.options[sel.selectedIndex];
-  hint.textContent = (opt && opt.dataset && opt.dataset.courses)
+  const hasSelection = Boolean(opt && opt.value);
+  hint.textContent = (hasSelection && opt.dataset && opt.dataset.courses)
     ? opt.dataset.courses
     : 'Select a faculty name above';
+
+  if (!hasSelection) {
+    if (banner) banner.classList.add('d-none');
+    if (confirmBox) confirmBox.classList.add('d-none');
+    if (confirmInput) confirmInput.required = false;
+    return;
+  }
+
+  const isRegistered = opt.dataset.registered === '1';
+  if (isRegistered) {
+    if (form) form.action = "{{ url_for('auth.login') }}";
+    if (banner) banner.classList.remove('d-none');
+    if (bannerIcon) bannerIcon.className = 'bi bi-person-check-fill text-success me-1';
+    if (bannerText) bannerText.textContent = 'Registered Faculty — Enter your registered custom password to log in.';
+    if (pwLabel) pwLabel.textContent = 'ENTER REGISTERED PASSWORD *';
+    if (pwInput) {
+      pwInput.placeholder = 'Enter your registered password';
+      pwInput.autocomplete = 'current-password';
+    }
+    if (confirmBox) confirmBox.classList.add('d-none');
+    if (confirmInput) {
+      confirmInput.required = false;
+      confirmInput.value = '';
+    }
+    if (submitLabel) submitLabel.textContent = 'Sign In to My Assigned Course';
+  } else {
+    if (form) form.action = "{{ url_for('auth.faculty_register') }}";
+    if (banner) banner.classList.remove('d-none');
+    if (bannerIcon) bannerIcon.className = 'bi bi-key-fill text-info me-1';
+    if (bannerText) bannerText.textContent = 'First-Time Login — Set & re-enter your own custom password to register and continue.';
+    if (pwLabel) pwLabel.textContent = 'CREATE YOUR CUSTOM PASSWORD (MIN 6 CHARS) *';
+    if (pwInput) {
+      pwInput.placeholder = 'Create your new custom password';
+      pwInput.autocomplete = 'new-password';
+    }
+    if (confirmBox) confirmBox.classList.remove('d-none');
+    if (confirmInput) confirmInput.required = true;
+    if (submitLabel) submitLabel.textContent = 'Register Password & Continue';
+  }
 }
 
 // 1-Click Student ID Fill

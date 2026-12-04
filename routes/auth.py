@@ -74,11 +74,11 @@ def get_authorized_student_ids():
 
 
 def _fetch_login_faculty_context():
-    """Fetches registered faculty accounts, HOD-added pending faculties, and unassigned courses."""
+    """Fetches all HOD-added faculty accounts (pending first-time setup and registered) plus unassigned courses."""
     try:
         all_faculties, unassigned_courses = query_parallel([
             (
-                "SELECT u.user_id, u.username, COALESCE(u.is_registered, 1) AS is_registered, "
+                "SELECT u.user_id, u.username, COALESCE(u.is_registered, 0) AS is_registered, "
                 "GROUP_CONCAT(CONCAT(c.course_code, ' — ', c.title) ORDER BY c.course_code SEPARATOR ', ') AS assigned_courses "
                 "FROM Users u "
                 "LEFT JOIN Course c ON u.user_id = c.faculty_user_id "
@@ -95,11 +95,11 @@ def _fetch_login_faculty_context():
             ),
         ])
         all_faculties = all_faculties or []
-        registered_faculties = [f for f in all_faculties if f.get("is_registered", 1)]
-        pending_faculties = [f for f in all_faculties if not f.get("is_registered", 1)]
-        return registered_faculties, pending_faculties, (unassigned_courses or [])
+        registered_faculties = [f for f in all_faculties if f.get("is_registered")]
+        pending_faculties = [f for f in all_faculties if not f.get("is_registered")]
+        return all_faculties, registered_faculties, pending_faculties, (unassigned_courses or [])
     except Exception:
-        return [], [], []
+        return [], [], [], []
 
 
 def login_required(f):
@@ -139,7 +139,11 @@ def login():
         return redirect(url_for("dashboard.index"))
 
     active_tab = request.args.get("tab", "staff")
-    preselected_faculty = request.args.get("registered", "").strip()
+    preselected_faculty = (
+        request.args.get("registered")
+        or request.args.get("pending")
+        or ""
+    ).strip()
 
     if request.method == "POST":
         login_portal = request.form.get("login_portal", "staff").strip()
@@ -151,9 +155,10 @@ def login():
 
         if not username or not password:
             flash("Username and password are required.", "danger")
-            reg_fac, pend_fac, un_courses = _fetch_login_faculty_context()
+            all_fac, reg_fac, pend_fac, un_courses = _fetch_login_faculty_context()
             return render_template(
                 "login.html",
+                all_faculties=all_fac,
                 registered_faculties=reg_fac,
                 pending_faculties=pend_fac,
                 unassigned_courses=un_courses,
@@ -171,10 +176,10 @@ def login():
 
             if user and user["role"] == "Faculty" and not user.get("is_registered", 1):
                 flash(
-                    f"Faculty account '{user['username']}' was added by the HOD and is pending password setup. Please register under 'Register Faculty Account' first.",
-                    "warning"
+                    f"First-time login for '{user['username']}': please enter and re-enter a custom password to register and continue.",
+                    "info"
                 )
-                return redirect(url_for("auth.login", tab="register", pending=user["username"]))
+                return redirect(url_for("auth.login", tab="faculty", pending=user["username"]))
 
             if user and check_password_hash(user["password_hash"], password):
                 session.clear()
@@ -198,23 +203,23 @@ def login():
         except Exception as e:
             flash(f"Database connection error: {str(e)}. Ensure MySQL is running.", "danger")
 
-    registered_faculties, pending_faculties, unassigned_courses = _fetch_login_faculty_context()
+    all_faculties, registered_faculties, pending_faculties, unassigned_courses = _fetch_login_faculty_context()
     return render_template(
         "login.html",
+        all_faculties=all_faculties,
         registered_faculties=registered_faculties,
         pending_faculties=pending_faculties,
         unassigned_courses=unassigned_courses,
         active_tab=active_tab,
         preselected_faculty=preselected_faculty,
-        preselected_pending=request.args.get("pending", "").strip(),
     )
 
 
 @auth_bp.route("/faculty/register", methods=["POST"])
 def faculty_register():
     """
-    Completes custom password registration strictly for Faculty accounts that have
-    already been authorized and added by the HOD.
+    Sets custom password on first-time login strictly for HOD-added Faculty accounts,
+    logs them directly into their session, and redirects straight to their assigned course.
     """
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
@@ -223,15 +228,15 @@ def faculty_register():
 
     if not username or len(username) < 2 or len(username) > 60:
         flash("Please choose your HOD-approved faculty name.", "danger")
-        return redirect(url_for("auth.login", tab="register"))
+        return redirect(url_for("auth.login", tab="faculty"))
 
     if not password or len(password) < 6:
         flash("Custom password must be at least 6 characters long.", "danger")
-        return redirect(url_for("auth.login", tab="register", pending=username))
+        return redirect(url_for("auth.login", tab="faculty", pending=username))
 
     if password != confirm_password:
-        flash("Password and confirmation password do not match.", "danger")
-        return redirect(url_for("auth.login", tab="register", pending=username))
+        flash("Password and re-entered confirmation password do not match.", "danger")
+        return redirect(url_for("auth.login", tab="faculty", pending=username))
 
     try:
         existing = query_db(
@@ -245,10 +250,10 @@ def faculty_register():
                 f"Access Denied: '{username}' has not been added by the HOD. Only HOD-added faculty members can register an account.",
                 "danger"
             )
-            return redirect(url_for("auth.login", tab="register"))
+            return redirect(url_for("auth.login", tab="faculty"))
 
         if existing.get("is_registered", 1):
-            flash(f"Faculty account '{existing['username']}' is already registered. Select your name in Faculty Sign In.", "warning")
+            flash(f"Faculty account '{existing['username']}' is already registered. Please sign in with your registered password.", "warning")
             return redirect(url_for("auth.login", tab="faculty", registered=existing["username"]))
 
         uid = existing["user_id"]
@@ -273,26 +278,30 @@ def faculty_register():
                     commit=True,
                 )
                 assigned_note = f" Assigned course {course_code}."
-            elif course_row and course_row.get("faculty_user_id") != uid:
-                assigned_note = f" Note: {course_code} belongs to another faculty member."
 
         try:
             query_db(
                 "INSERT INTO Audit_Log (action, table_name, record_id, details) VALUES (%s, %s, %s, %s)",
-                ("REGISTER", "Users", str(uid), f"HOD-approved Faculty completed custom password registration: {canonical_name}.{assigned_note}"),
+                ("REGISTER", "Users", str(uid), f"HOD-approved Faculty completed first-time password registration: {canonical_name}.{assigned_note}"),
                 commit=True,
             )
         except Exception:
             pass
 
-        flash(f"Faculty registration completed for '{canonical_name}'!{assigned_note} Select your name below and sign in with your custom password.", "success")
-        return redirect(url_for("auth.login", tab="faculty", registered=canonical_name))
+        # Continue directly into the faculty session on first-time registration
+        session.clear()
+        session.permanent = True
+        session["user"] = canonical_name
+        session["user_id"] = uid
+        session["role"] = "Faculty"
+        flash(f"Welcome, {canonical_name}! Your custom password has been registered and saved for future logins.{assigned_note}", "success")
+        return redirect(url_for("faculty.index"))
     except Error as e:
         flash(f"Registration failed: {e.msg}", "danger")
     except Exception as e:
         flash(f"Registration error: {e}", "danger")
 
-    return redirect(url_for("auth.login", tab="register"))
+    return redirect(url_for("auth.login", tab="faculty"))
 
 @auth_bp.route("/logout")
 def logout():

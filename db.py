@@ -255,6 +255,24 @@ def _repair_cloud_collation(pool):
             cur.execute("ALTER TABLE Users ADD COLUMN is_registered TINYINT(1) NOT NULL DEFAULT 1 AFTER role")
             conn.commit()
             logger.info("Users.is_registered migration completed.")
+
+        # One-time migration: existing HOD-added faculty members start with first-time custom password setup
+        cur.execute("SELECT 1 FROM Audit_Log WHERE action = 'MIGRATION' AND record_id = 'FACULTY_FIRST_LOGIN_V1' LIMIT 1")
+        if not cur.fetchone():
+            cur.execute(
+                "UPDATE Users SET is_registered = 0 WHERE role = 'Faculty' "
+                "AND user_id NOT IN ("
+                "  SELECT CAST(record_id AS UNSIGNED) FROM ("
+                "    SELECT record_id FROM Audit_Log WHERE action = 'REGISTER' AND table_name = 'Users' AND record_id REGEXP '^[0-9]+$'"
+                "  ) AS reg_ids"
+                ")"
+            )
+            cur.execute(
+                "INSERT INTO Audit_Log (action, table_name, record_id, details) "
+                "VALUES ('MIGRATION', 'Users', 'FACULTY_FIRST_LOGIN_V1', 'Enabled first-time custom password setup for HOD-added faculty')"
+            )
+            conn.commit()
+            logger.info("First-time faculty registration migration applied.")
     except Error as err:
         logger.warning(f"Collation auto-check skipped/notice: {err}")
         if conn:

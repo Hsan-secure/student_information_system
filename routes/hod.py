@@ -453,6 +453,24 @@ def delete_staff(user_id):
     return redirect(url_for("hod.index"))
 
 
+@hod_bp.route("/staff/reset-registration/<int:user_id>", methods=["POST"])
+@login_required
+@role_required(["HOD"])
+def reset_faculty_registration(user_id):
+    """Resets a faculty member back to first-time custom password setup mode."""
+    try:
+        query_db(
+            "UPDATE Users SET password_hash = %s, is_registered = 0 WHERE user_id = %s AND role = 'Faculty'",
+            ("!PENDING_FACULTY_REGISTRATION!", user_id),
+            commit=True,
+        )
+        flash("Faculty reset to First-Time Custom Password setup mode.", "success")
+    except Error as e:
+        flash(f"Reset failed: {e.msg}", "danger")
+
+    return redirect(url_for("hod.index"))
+
+
 @hod_bp.route("/course/assign/<course_code>", methods=["POST"])
 @login_required
 @role_required(["HOD"])
