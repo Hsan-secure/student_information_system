@@ -4,8 +4,9 @@ Renders the Asymmetric Bento Grid, KPI metrics, Chart.js telemetry,
 live audit activity feed, and instant global search API.
 """
 
-from flask import Blueprint, render_template, jsonify, request
-from db import query_parallel
+from flask import Blueprint, render_template, jsonify, request, redirect, url_for, flash, session
+from werkzeug.security import generate_password_hash
+from db import query_db, query_parallel, LOGIN_FACULTY_SQL
 from routes.auth import login_required, is_privileged_staff, get_authorized_courses, get_authorized_student_ids
 
 dashboard_bp = Blueprint("dashboard", __name__)
@@ -112,13 +113,84 @@ def index():
             "attendance_trend": {"labels": [], "data": []}
         }
 
+    admin_faculties = []
+    if session.get("role") == "Admin":
+        try:
+            admin_faculties = query_db(LOGIN_FACULTY_SQL) or []
+        except Exception:
+            admin_faculties = []
+
     return render_template(
         "dashboard.html",
         kpis=kpis,
         audit_logs=audit_logs,
         dept_summary=dept_summary,
-        initial_charts=initial_charts
+        initial_charts=initial_charts,
+        admin_faculties=admin_faculties,
     )
+
+
+@dashboard_bp.route("/admin/faculty/reset-password/<int:user_id>", methods=["POST"])
+@login_required
+def admin_reset_faculty_password(user_id):
+    """
+    Strictly Admin-only endpoint to reset a registered faculty password:
+    either setting a new password directly or resetting back to First-Time Setup mode.
+    """
+    if session.get("role") != "Admin":
+        flash("Access Denied: Only the System Admin can reset faculty passwords.", "danger")
+        return redirect(url_for("dashboard.index"))
+
+    reset_mode = request.form.get("reset_mode", "first_time").strip()
+    new_password = request.form.get("new_password", "")
+
+    try:
+        fac = query_db(
+            "SELECT user_id, username, role FROM Users WHERE user_id = %s AND role = 'Faculty'",
+            (user_id,),
+            one=True,
+        )
+        if not fac:
+            flash("Faculty account not found.", "warning")
+            return redirect(url_for("dashboard.index"))
+
+        if reset_mode == "set_password":
+            if not new_password or len(new_password) < 6:
+                flash(
+                    f"New password for '{fac['username']}' must be at least 6 characters long.",
+                    "warning",
+                )
+                return redirect(url_for("dashboard.index"))
+            query_db(
+                "UPDATE Users SET password_hash = %s, is_registered = 1 WHERE user_id = %s AND role = 'Faculty'",
+                (generate_password_hash(new_password), user_id),
+                commit=True,
+            )
+            detail = f"Admin '{session.get('user')}' set a new password for faculty '{fac['username']}'."
+            msg = f"Updated password permanently for '{fac['username']}'. They can sign in immediately with the new password."
+        else:
+            query_db(
+                "UPDATE Users SET password_hash = %s, is_registered = 0 WHERE user_id = %s AND role = 'Faculty'",
+                ("!PENDING_FACULTY_REGISTRATION!", user_id),
+                commit=True,
+            )
+            detail = f"Admin '{session.get('user')}' reset '{fac['username']}' back to First-Time Setup."
+            msg = f"Reset '{fac['username']}' to First-Time Setup. They can set a new custom password on next login."
+
+        try:
+            query_db(
+                "INSERT INTO Audit_Log (action, table_name, record_id, details) VALUES (%s, %s, %s, %s)",
+                ("ADMIN_RESET", "Users", str(user_id), detail),
+                commit=True,
+            )
+        except Exception:
+            pass
+
+        flash(msg, "success")
+    except Exception as exc:
+        flash(f"Faculty password reset failed: {exc}", "danger")
+
+    return redirect(url_for("dashboard.index"))
 
 @dashboard_bp.route("/api/dashboard-charts")
 @login_required

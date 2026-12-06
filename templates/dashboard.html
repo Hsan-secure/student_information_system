@@ -323,6 +323,79 @@
     </div>
   </div>
 </div>
+
+{% if session.get('role') == 'Admin' %}
+<!-- ====================================================================
+     ROW 4 (ADMIN ONLY): FACULTY CREDENTIALS & PASSWORD RESET CONTROL
+     ==================================================================== -->
+<div class="row g-4 mt-1" id="adminFacultyResetPanel">
+  <div class="col-12 animate-stagger">
+    <div class="glass-card p-4" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 18px;">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+          <h5 class="fw-bold mb-0" style="font-family: var(--font-display);">
+            <i class="bi bi-key-fill text-warning me-2"></i>Faculty Credentials &amp; Password Reset
+          </h5>
+          <div class="text-secondary small">Registered faculty passwords remain saved permanently. Only the Admin can reset or update a faculty password here.</div>
+        </div>
+        <span class="badge bg-info-subtle text-info px-3 py-1 rounded-pill" style="font-size: 0.74rem;">
+          <i class="bi bi-shield-lock-fill me-1"></i>Admin Exclusive
+        </span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Faculty Name</th>
+              <th>Assigned Course(s)</th>
+              <th>Credential Status</th>
+              <th class="text-end">Admin Password Reset</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in admin_faculties %}
+            <tr>
+              <td class="fw-semibold">
+                <i class="bi bi-person-workspace text-primary me-2"></i>{{ f.username }}
+              </td>
+              <td class="small text-secondary">{{ f.assigned_courses or 'No Course Assigned' }}</td>
+              <td>
+                {% if f.is_registered %}
+                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1">
+                  <i class="bi bi-check-circle-fill me-1"></i>Registered
+                </span>
+                {% else %}
+                <span class="badge bg-warning-subtle text-warning rounded-pill px-2 py-1">
+                  <i class="bi bi-key-fill me-1"></i>Pending First-Time Setup
+                </span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <form method="POST" action="{{ url_for('dashboard.admin_reset_faculty_password', user_id=f.user_id) }}" class="d-inline-flex align-items-center justify-content-end gap-2 flex-wrap">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="password" name="new_password" class="form-glass-control form-control-sm py-1" style="width: 190px;" minlength="6" placeholder="New password (min 6 chars)" autocomplete="new-password">
+                  <button type="submit" name="reset_mode" value="set_password" class="btn-primary-glass btn-sm py-1 px-2">
+                    <i class="bi bi-check2-circle me-1"></i>Set Password
+                  </button>
+                  <button type="submit" name="reset_mode" value="first_time" class="btn-secondary-glass btn-sm py-1 px-2" formnovalidate onclick="return confirm('Reset {{ f.username }} back to First-Time Custom Password setup?');">
+                    <i class="bi bi-arrow-counterclockwise text-warning me-1"></i>Reset to First-Time
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="4" class="text-center py-3 text-muted small">No faculty accounts found.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}

@@ -15,6 +15,15 @@ logger = logging.getLogger(__name__)
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 
+@auth_bp.after_request
+def _disable_auth_page_cache(response):
+    """Prevent browser/bfcache from showing stale registration/login state."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
 def is_privileged_staff():
     """Returns True for HOD and Admin roles, who retain full institutional oversight."""
     return session.get("role") in ("Admin", "HOD")
@@ -166,14 +175,19 @@ def login():
                 one=True
             )
 
-            if user and user["role"] == "Faculty" and not user.get("is_registered", 1):
+            if user and user["role"] == "Faculty" and (
+                user.get("password_hash") == "!PENDING_FACULTY_REGISTRATION!"
+                or not user.get("is_registered", 1)
+            ):
                 flash(
                     f"First-time login for '{user['username']}': please enter and re-enter a custom password to register and continue.",
                     "info"
                 )
                 return redirect(url_for("auth.login", tab="faculty", pending=user["username"]))
 
-            if user and check_password_hash(user["password_hash"], password):
+            if login_portal == "faculty" and user and user["role"] != "Faculty":
+                flash("Please use the Admin & Staff tab for Admin/HOD accounts.", "warning")
+            elif user and check_password_hash(user["password_hash"], password):
                 session.clear()
                 session.permanent = True
                 session["user"] = user["username"]
@@ -232,7 +246,7 @@ def faculty_register():
 
     try:
         existing = query_db(
-            "SELECT user_id, username, role, COALESCE(is_registered, 1) AS is_registered "
+            "SELECT user_id, username, role, password_hash, COALESCE(is_registered, 1) AS is_registered "
             "FROM Users WHERE LOWER(username) = LOWER(%s)",
             (username,),
             one=True,
@@ -244,8 +258,21 @@ def faculty_register():
             )
             return redirect(url_for("auth.login", tab="faculty"))
 
-        if existing.get("is_registered", 1):
-            flash(f"Faculty account '{existing['username']}' is already registered. Please sign in with your registered password.", "warning")
+        has_saved_pw = (
+            existing.get("password_hash") not in (None, "", "!PENDING_FACULTY_REGISTRATION!")
+        )
+        if existing.get("is_registered", 1) or has_saved_pw:
+            if not existing.get("is_registered", 1):
+                query_db(
+                    "UPDATE Users SET is_registered = 1 WHERE user_id = %s",
+                    (existing["user_id"],),
+                    commit=True,
+                )
+            flash(
+                f"Faculty account '{existing['username']}' is already registered with a saved password. "
+                "Please sign in below, or contact the Admin if you need a password reset.",
+                "warning",
+            )
             return redirect(url_for("auth.login", tab="faculty", registered=existing["username"]))
 
         uid = existing["user_id"]

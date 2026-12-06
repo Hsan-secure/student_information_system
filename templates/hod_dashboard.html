@@ -319,14 +319,6 @@
                     </select>
                   </form>
                   {% if u.user_id != session.get('user_id') %}
-                  {% if u.role == 'Faculty' and u.is_registered %}
-                  <form method="POST" action="{{ url_for('hod.reset_faculty_registration', user_id=u.user_id) }}" class="d-inline">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn-secondary-glass btn-sm py-1 px-2" title="Reset Password Setup (Allow New Custom Password)">
-                      <i class="bi bi-key-fill text-warning"></i>
-                    </button>
-                  </form>
-                  {% endif %}
                   <form method="POST" action="{{ url_for('hod.delete_staff', user_id=u.user_id) }}" class="d-inline" onsubmit="return confirmGlassDelete(this, 'Staff Account {{ u.username }}');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn-danger-glass btn-sm py-1 px-2" title="Revoke Access">

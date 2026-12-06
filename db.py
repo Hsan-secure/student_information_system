@@ -256,23 +256,27 @@ def _repair_cloud_collation(pool):
             conn.commit()
             logger.info("Users.is_registered migration completed.")
 
-        # One-time migration: existing HOD-added faculty members start with first-time custom password setup
-        cur.execute("SELECT 1 FROM Audit_Log WHERE action = 'MIGRATION' AND record_id = 'FACULTY_FIRST_LOGIN_V1' LIMIT 1")
+        # Restore permanent registered state for Faculty who already saved a custom password hash
+        # and ensure existing credentials are never reverted to pending setup
+        cur.execute(
+            "SELECT 1 FROM Audit_Log WHERE action = 'MIGRATION' "
+            "AND record_id = 'FACULTY_RESTORE_SAVED_CREDENTIALS_V2' LIMIT 1"
+        )
         if not cur.fetchone():
             cur.execute(
-                "UPDATE Users SET is_registered = 0 WHERE role = 'Faculty' "
-                "AND user_id NOT IN ("
-                "  SELECT CAST(record_id AS UNSIGNED) FROM ("
-                "    SELECT record_id FROM Audit_Log WHERE action = 'REGISTER' AND table_name = 'Users' AND record_id REGEXP '^[0-9]+$'"
-                "  ) AS reg_ids"
-                ")"
+                "UPDATE Users SET is_registered = 1 "
+                "WHERE role = 'Faculty' AND is_registered = 0 "
+                "AND password_hash IS NOT NULL "
+                "AND password_hash != '!PENDING_FACULTY_REGISTRATION!' "
+                "AND (password_hash LIKE 'scrypt:%' OR password_hash LIKE 'pbkdf2:%')"
             )
             cur.execute(
                 "INSERT INTO Audit_Log (action, table_name, record_id, details) "
-                "VALUES ('MIGRATION', 'Users', 'FACULTY_FIRST_LOGIN_V1', 'Enabled first-time custom password setup for HOD-added faculty')"
+                "VALUES ('MIGRATION', 'Users', 'FACULTY_RESTORE_SAVED_CREDENTIALS_V2', "
+                "'Restored permanent registered status for faculty accounts with saved password hashes')"
             )
             conn.commit()
-            logger.info("First-time faculty registration migration applied.")
+            logger.info("Restored saved faculty registration flags (FACULTY_RESTORE_SAVED_CREDENTIALS_V2).")
     except Error as err:
         logger.warning(f"Collation auto-check skipped/notice: {err}")
         if conn:
@@ -472,12 +476,14 @@ def query_parallel(tasks):
 
 
 LOGIN_FACULTY_SQL = (
-    "SELECT u.user_id, u.username, COALESCE(u.is_registered, 0) AS is_registered, "
+    "SELECT u.user_id, u.username, "
+    "CASE WHEN u.password_hash = '!PENDING_FACULTY_REGISTRATION!' THEN 0 "
+    "ELSE COALESCE(u.is_registered, 1) END AS is_registered, "
     "GROUP_CONCAT(CONCAT(c.course_code, ' — ', c.title) ORDER BY c.course_code SEPARATOR ', ') AS assigned_courses "
     "FROM Users u "
     "LEFT JOIN Course c ON u.user_id = c.faculty_user_id "
     "WHERE u.role = 'Faculty' "
-    "GROUP BY u.user_id, u.username, u.is_registered "
+    "GROUP BY u.user_id, u.username, u.password_hash, u.is_registered "
     "ORDER BY u.username ASC"
 )
 

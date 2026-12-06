@@ -572,10 +572,14 @@
                 <input type="password" id="facultyConfirmInput" name="confirm_password" class="form-control-academic" placeholder="Re-enter custom password to register" minlength="6" autocomplete="new-password">
               </div>
 
-              <button type="submit" id="facultySubmitBtn" class="btn-gateway-submit mb-3">
+              <button type="submit" id="facultySubmitBtn" class="btn-gateway-submit mb-2">
                 <span id="facultySubmitLabel">Continue</span>
                 <i class="bi bi-arrow-right"></i>
               </button>
+
+              <div id="facultyForgotHint" class="small text-muted text-center mb-3 d-none" style="font-size: 0.74rem;">
+                <i class="bi bi-shield-lock me-1"></i>Forgot your password? Only the <strong>Admin</strong> can reset faculty passwords.
+              </div>
             </form>
             {% else %}
             <div class="p-3 rounded-3 mb-3 text-center" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);">
@@ -766,6 +770,7 @@ function updateFacultyCourseHint() {
   const confirmBox = document.getElementById('facultyConfirmBox');
   const confirmInput = document.getElementById('facultyConfirmInput');
   const submitLabel = document.getElementById('facultySubmitLabel');
+  const forgotHint = document.getElementById('facultyForgotHint');
 
   if (!sel || !hint) return;
   const opt = sel.options[sel.selectedIndex];
@@ -778,6 +783,7 @@ function updateFacultyCourseHint() {
     if (banner) banner.classList.add('d-none');
     if (confirmBox) confirmBox.classList.add('d-none');
     if (confirmInput) confirmInput.required = false;
+    if (forgotHint) forgotHint.classList.add('d-none');
     return;
   }
 
@@ -786,7 +792,7 @@ function updateFacultyCourseHint() {
     if (form) form.action = "{{ url_for('auth.login') }}";
     if (banner) banner.classList.remove('d-none');
     if (bannerIcon) bannerIcon.className = 'bi bi-person-check-fill text-success me-1';
-    if (bannerText) bannerText.textContent = 'Registered Faculty — Enter your registered custom password to log in.';
+    if (bannerText) bannerText.textContent = 'Registered Faculty — Enter your saved custom password to log in.';
     if (pwLabel) pwLabel.textContent = 'ENTER REGISTERED PASSWORD *';
     if (pwInput) {
       pwInput.placeholder = 'Enter your registered password';
@@ -797,6 +803,7 @@ function updateFacultyCourseHint() {
       confirmInput.required = false;
       confirmInput.value = '';
     }
+    if (forgotHint) forgotHint.classList.remove('d-none');
     if (submitLabel) submitLabel.textContent = 'Sign In to My Assigned Course';
   } else {
     if (form) form.action = "{{ url_for('auth.faculty_register') }}";
@@ -810,6 +817,7 @@ function updateFacultyCourseHint() {
     }
     if (confirmBox) confirmBox.classList.remove('d-none');
     if (confirmInput) confirmInput.required = true;
+    if (forgotHint) forgotHint.classList.add('d-none');
     if (submitLabel) submitLabel.textContent = 'Register Password & Continue';
   }
 }
@@ -841,6 +849,13 @@ function togglePassword(inputId, iconId) {
 // Dedicated Theme Switcher & Initial Tab Hint on Login Page
 document.addEventListener('DOMContentLoaded', () => {
   updateFacultyCourseHint();
+
+  const facForm = document.getElementById('facultySmartForm');
+  if (facForm) {
+    facForm.addEventListener('submit', () => {
+      updateFacultyCourseHint();
+    });
+  }
 
   const themeToggle = document.getElementById('loginThemeToggle');
   if (themeToggle) {
