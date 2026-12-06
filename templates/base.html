@@ -42,7 +42,7 @@
   <link href="https://cdn.jsdelivr.net/npm/aos@2.3.4/dist/aos.css" rel="stylesheet">
 
   <!-- Custom 3D Glassmorphic Stylesheet -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/glass3d.css', v='2.9') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/glass3d.css', v='3.0') }}">
 
   {% block extra_head %}{% endblock %}
 </head>
@@ -138,10 +138,16 @@
             <i class="bi bi-book-half"></i>
             <span>Courses</span>
           </a>
-          <a href="{{ url_for('faculty.index') }}" class="nav-deck-link {% if request.endpoint and 'faculty' in request.endpoint %}active{% endif %}">
+          <a href="{{ url_for('faculty.index') }}" class="nav-deck-link {% if request.endpoint and 'faculty' in request.endpoint and request.endpoint != 'dashboard.admin_faculty_passwords' %}active{% endif %}">
             <i class="bi bi-person-video3"></i>
             <span>Faculty Desk</span>
           </a>
+          {% if session.get('role') == 'Admin' %}
+          <a href="{{ url_for('dashboard.admin_faculty_passwords') }}" class="nav-deck-link {% if request.endpoint == 'dashboard.admin_faculty_passwords' %}active{% endif %}">
+            <i class="bi bi-key-fill"></i>
+            <span>Reset Passwords</span>
+          </a>
+          {% endif %}
           <a href="{{ url_for('departments.index') }}" class="nav-deck-link {% if request.endpoint and 'departments' in request.endpoint %}active{% endif %}">
             <i class="bi bi-buildings-fill"></i>
             <span>Departments</span>
@@ -260,7 +266,7 @@
   </script>
 
   <!-- Motion & Micro-Interactions Engine -->
-  <script src="{{ url_for('static', filename='js/motion_ui.js', v='2.9') }}"></script>
+  <script src="{{ url_for('static', filename='js/motion_ui.js', v='3.0') }}"></script>
 
   {% block extra_scripts %}{% endblock %}
 </body>

@@ -256,27 +256,50 @@ def _repair_cloud_collation(pool):
             conn.commit()
             logger.info("Users.is_registered migration completed.")
 
-        # Restore permanent registered state for Faculty who already saved a custom password hash
-        # and ensure existing credentials are never reverted to pending setup
+        # V3 Sync: Only faculty with an explicit REGISTER or ADMIN_RESET event in Audit_Log
+        # are marked Registered (if holding a valid hash); seeded/unregistered faculty like
+        # A komala start cleanly in First-Time Setup mode.
         cur.execute(
             "SELECT 1 FROM Audit_Log WHERE action = 'MIGRATION' "
-            "AND record_id = 'FACULTY_RESTORE_SAVED_CREDENTIALS_V2' LIMIT 1"
+            "AND record_id = 'FACULTY_CREDENTIALS_SYNC_V3' LIMIT 1"
         )
         if not cur.fetchone():
             cur.execute(
+                "UPDATE Users SET is_registered = 0, password_hash = '!PENDING_FACULTY_REGISTRATION!' "
+                "WHERE role = 'Faculty' "
+                "AND user_id NOT IN ("
+                "  SELECT reg_id FROM ("
+                "    SELECT CAST(record_id AS UNSIGNED) AS reg_id "
+                "    FROM Audit_Log "
+                "    WHERE table_name = 'Users' "
+                "      AND action IN ('REGISTER', 'ADMIN_RESET') "
+                "      AND record_id REGEXP '^[0-9]+$'"
+                "  ) AS reg_users"
+                ")"
+            )
+            cur.execute(
                 "UPDATE Users SET is_registered = 1 "
-                "WHERE role = 'Faculty' AND is_registered = 0 "
+                "WHERE role = 'Faculty' "
                 "AND password_hash IS NOT NULL "
                 "AND password_hash != '!PENDING_FACULTY_REGISTRATION!' "
-                "AND (password_hash LIKE 'scrypt:%' OR password_hash LIKE 'pbkdf2:%')"
+                "AND (password_hash LIKE 'scrypt:%' OR password_hash LIKE 'pbkdf2:%') "
+                "AND user_id IN ("
+                "  SELECT reg_id FROM ("
+                "    SELECT CAST(record_id AS UNSIGNED) AS reg_id "
+                "    FROM Audit_Log "
+                "    WHERE table_name = 'Users' "
+                "      AND action IN ('REGISTER', 'ADMIN_RESET') "
+                "      AND record_id REGEXP '^[0-9]+$'"
+                "  ) AS reg_users"
+                ")"
             )
             cur.execute(
                 "INSERT INTO Audit_Log (action, table_name, record_id, details) "
-                "VALUES ('MIGRATION', 'Users', 'FACULTY_RESTORE_SAVED_CREDENTIALS_V2', "
-                "'Restored permanent registered status for faculty accounts with saved password hashes')"
+                "VALUES ('MIGRATION', 'Users', 'FACULTY_CREDENTIALS_SYNC_V3', "
+                "'Aligned faculty registration status strictly with custom-registered Audit_Log records')"
             )
             conn.commit()
-            logger.info("Restored saved faculty registration flags (FACULTY_RESTORE_SAVED_CREDENTIALS_V2).")
+            logger.info("Synchronized faculty registration flags cleanly (FACULTY_CREDENTIALS_SYNC_V3).")
     except Error as err:
         logger.warning(f"Collation auto-check skipped/notice: {err}")
         if conn:

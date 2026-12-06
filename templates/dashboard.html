@@ -37,6 +37,11 @@
         <i class="bi bi-shield-fill-check text-primary"></i> HOD Hub
       </a>
       {% endif %}
+      {% if session.get('role') == 'Admin' %}
+      <a href="{{ url_for('dashboard.admin_faculty_passwords') }}" class="btn-secondary-glass">
+        <i class="bi bi-key-fill text-warning"></i> Reset Faculty Passwords
+      </a>
+      {% endif %}
       {% if session.get('role') in ('Admin', 'HOD') %}
       <a href="{{ url_for('imports.index') }}" class="btn-secondary-glass">
         <i class="bi bi-database-fill-up"></i> Data Import

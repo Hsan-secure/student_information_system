@@ -36,6 +36,17 @@
     <a href="{{ url_for('faculty.export_roster', course_code=selected_course.course_code) }}" class="btn-primary-glass btn-sm">
       <i class="bi bi-file-earmark-arrow-down-fill me-1"></i>Export Roster CSV
     </a>
+    {% if session.get('role') == 'Admin' %}
+    <a href="{{ url_for('dashboard.admin_faculty_passwords') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-key-fill text-warning me-1"></i>Reset Faculty Passwords
+    </a>
+    {% endif %}
+  </div>
+  {% elif session.get('role') == 'Admin' %}
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="{{ url_for('dashboard.admin_faculty_passwords') }}" class="btn-secondary-glass btn-sm">
+      <i class="bi bi-key-fill text-warning me-1"></i>Reset Faculty Passwords
+    </a>
   </div>
   {% endif %}
 </div>

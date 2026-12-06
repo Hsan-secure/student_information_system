@@ -130,6 +130,41 @@ def index():
     )
 
 
+@dashboard_bp.route("/admin/faculty-passwords")
+@login_required
+def admin_faculty_passwords():
+    """
+    Strictly Admin-only dedicated console to inspect faculty credential status
+    and reset/update registered faculty passwords.
+    """
+    if session.get("role") != "Admin":
+        flash("Access Denied: Only the System Admin can manage faculty password resets.", "danger")
+        return redirect(url_for("dashboard.index"))
+
+    admin_faculties = []
+    reset_logs = []
+    try:
+        admin_faculties, reset_logs = query_parallel([
+            (LOGIN_FACULTY_SQL, None, False),
+            (
+                "SELECT log_id, action, table_name, record_id, details, performed_at "
+                "FROM Audit_Log WHERE table_name = 'Users' AND action IN ('REGISTER', 'ADMIN_RESET') "
+                "ORDER BY performed_at DESC LIMIT 15",
+                None,
+                False,
+            ),
+        ])
+    except Exception:
+        admin_faculties = []
+        reset_logs = []
+
+    return render_template(
+        "admin_passwords.html",
+        admin_faculties=admin_faculties or [],
+        reset_logs=reset_logs or [],
+    )
+
+
 @dashboard_bp.route("/admin/faculty/reset-password/<int:user_id>", methods=["POST"])
 @login_required
 def admin_reset_faculty_password(user_id):
@@ -141,6 +176,11 @@ def admin_reset_faculty_password(user_id):
         flash("Access Denied: Only the System Admin can reset faculty passwords.", "danger")
         return redirect(url_for("dashboard.index"))
 
+    return_target = (
+        url_for("dashboard.admin_faculty_passwords")
+        if request.form.get("return_to") == "admin_passwords"
+        else url_for("dashboard.index")
+    )
     reset_mode = request.form.get("reset_mode", "first_time").strip()
     new_password = request.form.get("new_password", "")
 
@@ -152,7 +192,7 @@ def admin_reset_faculty_password(user_id):
         )
         if not fac:
             flash("Faculty account not found.", "warning")
-            return redirect(url_for("dashboard.index"))
+            return redirect(return_target)
 
         if reset_mode == "set_password":
             if not new_password or len(new_password) < 6:
@@ -160,7 +200,7 @@ def admin_reset_faculty_password(user_id):
                     f"New password for '{fac['username']}' must be at least 6 characters long.",
                     "warning",
                 )
-                return redirect(url_for("dashboard.index"))
+                return redirect(return_target)
             query_db(
                 "UPDATE Users SET password_hash = %s, is_registered = 1 WHERE user_id = %s AND role = 'Faculty'",
                 (generate_password_hash(new_password), user_id),
@@ -190,7 +230,7 @@ def admin_reset_faculty_password(user_id):
     except Exception as exc:
         flash(f"Faculty password reset failed: {exc}", "danger")
 
-    return redirect(url_for("dashboard.index"))
+    return redirect(return_target)
 
 @dashboard_bp.route("/api/dashboard-charts")
 @login_required
