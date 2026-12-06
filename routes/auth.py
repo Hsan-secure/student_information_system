@@ -3,12 +3,15 @@ Authentication Blueprint for EPICS SIS.
 Manages user authentication, role-based access control (RBAC), and session tokens.
 """
 
+import logging
+import time
 from functools import wraps
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from werkzeug.security import check_password_hash, generate_password_hash
 from mysql.connector import Error
-from db import query_db, query_parallel
+from db import query_db, query_parallel, LOGIN_FACULTY_SQL
 
+logger = logging.getLogger(__name__)
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 
@@ -74,32 +77,21 @@ def get_authorized_student_ids():
 
 
 def _fetch_login_faculty_context():
-    """Fetches all HOD-added faculty accounts (pending first-time setup and registered) plus unassigned courses."""
-    try:
-        all_faculties, unassigned_courses = query_parallel([
-            (
-                "SELECT u.user_id, u.username, COALESCE(u.is_registered, 0) AS is_registered, "
-                "GROUP_CONCAT(CONCAT(c.course_code, ' — ', c.title) ORDER BY c.course_code SEPARATOR ', ') AS assigned_courses "
-                "FROM Users u "
-                "LEFT JOIN Course c ON u.user_id = c.faculty_user_id "
-                "WHERE u.role = 'Faculty' "
-                "GROUP BY u.user_id, u.username, u.is_registered "
-                "ORDER BY u.username ASC",
-                None,
-                False,
-            ),
-            (
-                "SELECT course_code, title FROM Course WHERE faculty_user_id IS NULL ORDER BY course_code ASC",
-                None,
-                False,
-            ),
-        ])
-        all_faculties = all_faculties or []
-        registered_faculties = [f for f in all_faculties if f.get("is_registered")]
-        pending_faculties = [f for f in all_faculties if not f.get("is_registered")]
-        return all_faculties, registered_faculties, pending_faculties, (unassigned_courses or [])
-    except Exception:
-        return [], [], [], []
+    """Fetches all HOD-added faculty accounts (pending first-time setup and registered) via single query with retry."""
+    last_exc = None
+    for attempt in range(2):
+        try:
+            all_faculties = query_db(LOGIN_FACULTY_SQL) or []
+            registered_faculties = [f for f in all_faculties if f.get("is_registered")]
+            pending_faculties = [f for f in all_faculties if not f.get("is_registered")]
+            return all_faculties, registered_faculties, pending_faculties, []
+        except Exception as exc:
+            last_exc = exc
+            logger.warning(f"Login faculty query attempt {attempt + 1} failed: {exc}")
+            if attempt == 0:
+                time.sleep(0.25)
+    logger.warning(f"Returning empty faculty list after retries: {last_exc}")
+    return [], [], [], []
 
 
 def login_required(f):

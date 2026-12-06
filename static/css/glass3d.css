@@ -89,6 +89,14 @@
   --card-shadow-hover: 0 16px 48px -4px rgba(2, 132, 199, 0.25), 0 0 0 1px rgba(56, 189, 248, 0.45);
 }
 
+.text-muted {
+  color: var(--text-muted) !important;
+}
+
+.text-secondary {
+  color: var(--text-secondary) !important;
+}
+
 /* ====================================================================
    BASE DOCUMENT RESETS & MODERN TYPOGRAPHY
    ==================================================================== */

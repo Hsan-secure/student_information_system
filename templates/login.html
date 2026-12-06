@@ -582,9 +582,14 @@
               <i class="bi bi-shield-lock-fill fs-4 text-warning d-block mb-1"></i>
               <div class="fw-semibold small mb-1">No Faculty Added Yet</div>
               <div class="text-muted small mb-2">Only faculty members added by the HOD in <strong>HOD Hub</strong> can register and sign in here.</div>
-              <a href="{{ url_for('hod.hod_login') }}" class="btn btn-sm btn-secondary-glass">
-                <i class="bi bi-shield-fill-check text-success me-1"></i>HOD Portal
-              </a>
+              <div class="d-flex justify-content-center gap-2 flex-wrap">
+                <a href="{{ url_for('auth.login', tab='faculty') }}" class="btn btn-sm btn-secondary-glass">
+                  <i class="bi bi-arrow-clockwise text-info me-1"></i>Refresh List
+                </a>
+                <a href="{{ url_for('hod.hod_login') }}" class="btn btn-sm btn-secondary-glass">
+                  <i class="bi bi-shield-fill-check text-success me-1"></i>HOD Portal
+                </a>
+              </div>
             </div>
             {% endif %}
           </div>

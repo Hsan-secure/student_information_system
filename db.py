@@ -45,7 +45,7 @@ def _resolve_db_config():
 
     cfg = {
         "pool_name": "sis_pool",
-        "pool_size": int(os.getenv("DB_POOL_SIZE", 2)),
+        "pool_size": int(os.getenv("DB_POOL_SIZE", 3)),
         "pool_reset_session": False,
         "host": host,
         "port": port,
@@ -311,13 +311,13 @@ def get_db_connection():
     conn = None
     try:
         pool = get_pool()
-        for attempt in range(12):
+        for attempt in range(50):
             try:
                 conn = pool.get_connection()
                 break
             except Error as pool_err:
-                if "pool exhausted" in str(pool_err).lower() and attempt < 11:
-                    time.sleep(0.05)
+                if "pool exhausted" in str(pool_err).lower() and attempt < 49:
+                    time.sleep(0.1)
                     continue
                 raise
         if not conn.is_connected():
@@ -333,6 +333,10 @@ def get_db_connection():
         raise
     finally:
         if conn and conn.is_connected():
+            try:
+                conn.rollback()
+            except Error:
+                pass
             conn.close()
 
 def _clone_cache_val(val, one):
@@ -467,10 +471,22 @@ def query_parallel(tasks):
     return results
 
 
+LOGIN_FACULTY_SQL = (
+    "SELECT u.user_id, u.username, COALESCE(u.is_registered, 0) AS is_registered, "
+    "GROUP_CONCAT(CONCAT(c.course_code, ' — ', c.title) ORDER BY c.course_code SEPARATOR ', ') AS assigned_courses "
+    "FROM Users u "
+    "LEFT JOIN Course c ON u.user_id = c.faculty_user_id "
+    "WHERE u.role = 'Faculty' "
+    "GROUP BY u.user_id, u.username, u.is_registered "
+    "ORDER BY u.username ASC"
+)
+
+
 def warm_startup_cache():
     """
     Pre-warms the MySQL connection pool, cloud collation alignment, and core
-    read-only institutional caches safely after server startup.
+    read-only institutional caches safely using sequential single-connection queries
+    so incoming HTTP requests keep free connections available in the pool.
     """
     global _warmup_started
     if _warmup_started:
@@ -480,52 +496,59 @@ def warm_startup_cache():
             return
         _warmup_started = True
 
+    warmup_queries = [
+        (LOGIN_FACULTY_SQL, None, False),
+        ("SELECT dept_id, dept_name, dept_head FROM Department ORDER BY dept_name ASC", None, False),
+        ("SELECT course_code, title, credits, dept_id FROM Course ORDER BY course_code ASC", None, False),
+        (
+            "SELECT s.*, d.dept_name, d.dept_head FROM Student s "
+            "JOIN Department d ON s.dept_id = d.dept_id ORDER BY s.full_name ASC, s.student_id ASC",
+            None,
+            False,
+        ),
+        (
+            "SELECT e.enrollment_id, e.student_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
+            "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
+            "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
+            " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
+            "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
+            " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
+            " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
+            "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
+            "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
+            "FROM Enrollment e "
+            "JOIN Course c ON e.course_code = c.course_code "
+            "ORDER BY c.course_code ASC",
+            None,
+            False,
+        ),
+        (
+            "SELECT "
+            "(SELECT COUNT(*) FROM Student) AS total_students, "
+            "(SELECT COUNT(*) FROM Course) AS total_courses, "
+            "(SELECT COUNT(*) FROM Department) AS total_depts, "
+            "COALESCE((SELECT ROUND((SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) / "
+            "NULLIF(COUNT(*), 0)) * 100, 1) FROM Attendance), 0.0) AS avg_attendance",
+            None,
+            True,
+        ),
+        (
+            "SELECT d.dept_name, COUNT(s.student_id) AS count "
+            "FROM Department d LEFT JOIN Student s ON d.dept_id = s.dept_id "
+            "GROUP BY d.dept_id, d.dept_name ORDER BY count DESC",
+            None,
+            False,
+        ),
+    ]
+
     def _runner():
         try:
             get_pool()
-            query_parallel([
-                ("SELECT dept_id, dept_name, dept_head FROM Department ORDER BY dept_name ASC", None, False),
-                ("SELECT course_code, title, credits, dept_id FROM Course ORDER BY course_code ASC", None, False),
-                (
-                    "SELECT s.*, d.dept_name, d.dept_head FROM Student s "
-                    "JOIN Department d ON s.dept_id = d.dept_id ORDER BY s.full_name ASC, s.student_id ASC",
-                    None,
-                    False,
-                ),
-                (
-                    "SELECT e.enrollment_id, e.student_id, c.course_code, c.title AS course_title, c.credits, e.semester, "
-                    "(SELECT COUNT(a1.attendance_id) FROM Attendance a1 WHERE a1.enrollment_id = e.enrollment_id) AS rec_sessions, "
-                    "(SELECT COALESCE(SUM(CASE WHEN a2.status = 'Present' THEN 1 ELSE 0 END), 0) "
-                    " FROM Attendance a2 WHERE a2.enrollment_id = e.enrollment_id) AS attended_classes, "
-                    "(SELECT COUNT(DISTINCT a3.att_date) FROM Attendance a3 "
-                    " JOIN Enrollment e3 ON a3.enrollment_id = e3.enrollment_id "
-                    " WHERE e3.course_code = e.course_code) AS course_total_sessions, "
-                    "(SELECT m1.score FROM Marks m1 WHERE m1.enrollment_id = e.enrollment_id AND m1.exam_type = 'Midterm' LIMIT 1) AS midterm_score, "
-                    "(SELECT m2.score FROM Marks m2 WHERE m2.enrollment_id = e.enrollment_id AND m2.exam_type = 'Final' LIMIT 1) AS final_score "
-                    "FROM Enrollment e "
-                    "JOIN Course c ON e.course_code = c.course_code "
-                    "ORDER BY c.course_code ASC",
-                    None,
-                    False,
-                ),
-                (
-                    "SELECT "
-                    "(SELECT COUNT(*) FROM Student) AS total_students, "
-                    "(SELECT COUNT(*) FROM Course) AS total_courses, "
-                    "(SELECT COUNT(*) FROM Department) AS total_depts, "
-                    "COALESCE((SELECT ROUND((SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) / "
-                    "NULLIF(COUNT(*), 0)) * 100, 1) FROM Attendance), 0.0) AS avg_attendance",
-                    None,
-                    True,
-                ),
-                (
-                    "SELECT d.dept_name, COUNT(s.student_id) AS count "
-                    "FROM Department d LEFT JOIN Student s ON d.dept_id = s.dept_id "
-                    "GROUP BY d.dept_id, d.dept_name ORDER BY count DESC",
-                    None,
-                    False,
-                ),
-            ])
+            for sql, params, fetch_one in warmup_queries:
+                try:
+                    query_db(sql, params, one=fetch_one)
+                except Exception as exc:
+                    logger.warning(f"Warmup query skipped: {exc}")
             logger.info("Background connection pool and institutional cache warmed.")
         except Exception as exc:
             logger.warning(f"Background warmup skipped: {exc}")
